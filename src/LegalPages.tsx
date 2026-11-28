@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { ArrowLeft, ArrowRight, Mail, MessageCircle } from 'lucide-react';
 import './legal-pages.css';
 
-const email = 'nityomtikherr@gmail.com';
+const email = 'nityom@svaasth.in';
 const phone = '+91 77963 08778';
 
 type LegalSection = { title: string; body: string[] };

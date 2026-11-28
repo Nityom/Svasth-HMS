@@ -55,7 +55,7 @@ function ComingSoon() {
               <i><strong /></i>
             </div>
             <div className="coming-soon-panel-footer">
-              <span><Mail size={14} /> hello@svaasth.in</span>
+              <span><Mail size={14} /> nityom@svaasth.in</span>
               <span>India-first healthcare software</span>
             </div>
           </div>

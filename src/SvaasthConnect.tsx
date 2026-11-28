@@ -180,7 +180,7 @@ export default function SvaasthConnect() {
     setSending(true);
     setSubmitError('');
     try {
-      const response = await fetch('https://formsubmit.co/ajax/nityomtikherr@gmail.com', {
+      const response = await fetch('https://formsubmit.co/ajax/nityom@svaasth.in', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
@@ -1119,6 +1119,9 @@ export default function SvaasthConnect() {
             </a>
             <a href="/privacy" className="hover:text-[#16654b] transition-colors">
               Privacy policy
+            </a>
+            <a href="mailto:nityom@svaasth.in" className="hover:text-[#16654b] transition-colors">
+              nityom@svaasth.in
             </a>
           </div>
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { animate } from 'framer-motion';
+import GiantWordmarkFooter from './GiantWordmarkFooter';
 import './svaasth-landing.css';
 
 /* ------------------------------------------------------------------ */
@@ -560,6 +561,7 @@ export default function SvaasthConnect() {
   };
 
   return (
+    <>
     <div ref={rootRef} className="sv">
       <a className="sv-skip" href="#sv-main">Skip to content</a>
 
@@ -1128,77 +1130,6 @@ export default function SvaasthConnect() {
         </section>
       </main>
 
-      {/* DEEP FOREST FOOTER */}
-      <footer className="sv-foot">
-        <div className="sv-wrap">
-          <p className="sv-emergency">
-            <strong>Official Meta WhatsApp Business Cloud API.</strong> Encrypted hospital messaging connected straight to your isolated Svaasth HMS workspace.
-          </p>
-
-          <div className="sv-foot-grid">
-            <div className="sv-foot-brand">
-              <a href="/" className="sv-logo sv-logo-card" aria-label="Svaasth HMS, home">
-                <img className="sv-logo-wordmark" src="/svaasth.png" alt="Svaasth HMS — Hospital Management System" />
-              </a>
-              <p>Svaasth Connect for WhatsApp — 24/7 bookings, live OPD queues and letterhead Rx delivery.</p>
-            </div>
-
-            <div>
-              <p className="sv-foot-h">Svaasth Connect</p>
-              <ul>
-                <li><a href="#svc-capabilities" onClick={(e) => { e.preventDefault(); smoothScrollTo('svc-capabilities'); }}>Capabilities</a></li>
-                <li><a href="#svc-workflow" onClick={(e) => { e.preventDefault(); smoothScrollTo('svc-workflow'); }}>Workflow</a></li>
-                <li><a href="#svc-flows" onClick={(e) => { e.preventDefault(); smoothScrollTo('svc-flows'); }}>Flows</a></li>
-                <li><a href="#svc-pricing" onClick={(e) => { e.preventDefault(); smoothScrollTo('svc-pricing'); }}>Pricing</a></li>
-                <li><a href="#svc-faq" onClick={(e) => { e.preventDefault(); smoothScrollTo('svc-faq'); }}>FAQ</a></li>
-              </ul>
-            </div>
-
-            <div>
-              <p className="sv-foot-h">Full Platform</p>
-              <ul>
-                <li><a href="/">Svaasth HMS Home</a></li>
-                <li><a href="/hospital-management-software">Hospital Software</a></li>
-                <li><a href="/clinic-management-software">Clinic Software</a></li>
-                <li><a href="/opd-management-software">OPD Queue Software</a></li>
-                <li><a href="/digital-prescription-software">Digital Prescriptions</a></li>
-              </ul>
-            </div>
-
-            <div>
-              <p className="sv-foot-h">Company</p>
-              <ul>
-                <li><a href="/about">About Svaasth</a></li>
-                <li><a href="/contact">Contact Team</a></li>
-                <li><a href="/privacy">Privacy Policy</a></li>
-                <li><a href="/terms">Terms of Use</a></li>
-                <li><a href="/refund-policy">Refunds &amp; Cancellations</a></li>
-              </ul>
-            </div>
-
-            <div>
-              <p className="sv-foot-h">Direct Contact</p>
-              <ul>
-                <li><a href="tel:+917796308778">+91 77963 08778</a></li>
-                <li><a href="mailto:nityom@svaasth.in">nityom@svaasth.in</a></li>
-                <li><a href="https://wa.me/917796308778" target="_blank" rel="noreferrer">WhatsApp Support</a></li>
-                <li>Pune, Maharashtra, India</li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="sv-foot-legal">
-            <span>© {new Date().getFullYear()} Svaasth HMS · Built for Indian healthcare</span>
-            <span className="sv-foot-legal-links">
-              <a href="/privacy">Privacy</a>
-              <a href="/terms">Terms</a>
-              <a href="/refund-policy">Refunds</a>
-              <a href="/contact">Support</a>
-            </span>
-          </div>
-        </div>
-      </footer>
-
       {/* NATIVE WALKTHROUGH DIALOG */}
       <dialog
         ref={dialogRef}
@@ -1326,5 +1257,42 @@ export default function SvaasthConnect() {
         <Icon name="arrowUp" />
       </button>
     </div>
+    <GiantWordmarkFooter
+      wordmark="Svaasth Connect"
+      kicker="Official Meta WhatsApp Business Cloud API · 48–72 hr setup"
+      pitch={['Automate your clinic desk.', 'Right inside WhatsApp.']}
+      columns={[
+        {
+          title: 'Svaasth Connect',
+          links: [
+            { label: 'Capabilities', href: '#svc-capabilities' },
+            { label: 'WhatsApp Loop', href: '#svc-workflow', note: '01–06' },
+            { label: 'Visit Stage Flows', href: '#svc-flows', note: 'Live' },
+            { label: 'Turnkey Pricing', href: '#svc-pricing' },
+            { label: 'FAQ', href: '#svc-faq' },
+          ],
+        },
+        {
+          title: 'Full Platform',
+          links: [
+            { label: 'Svaasth HMS Home', href: '/' },
+            { label: 'Hospital Software', href: '/hospital-management-software' },
+            { label: 'Clinic Software', href: '/clinic-management-software' },
+            { label: 'OPD Queue System', href: '/opd-management-software' },
+          ],
+        },
+        {
+          title: 'Company',
+          links: [
+            { label: 'About Svaasth', href: '/about' },
+            { label: 'Contact Team', href: '/contact' },
+            { label: 'Privacy Policy', href: '/privacy' },
+            { label: 'Terms of Use', href: '/terms' },
+          ],
+        },
+      ]}
+      tagline="Zero app downloads. Direct HMS sync."
+    />
+    </>
   );
 }

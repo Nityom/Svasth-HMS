@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { animate } from 'framer-motion';
 import doctorReviews from './data/doctor-reviews.json';
+import GiantWordmarkFooter from './GiantWordmarkFooter';
 import './svaasth-landing.css';
 
 const LogoOrbit = lazy(() => import('./LogoOrbit'));
@@ -853,6 +854,7 @@ export function App() {
   const visibleDoctors = showAllDoctors ? doctorReviews : doctorReviews.slice(0, 4);
 
   return (
+    <>
     <div ref={rootRef} className="sv">
       <a className="sv-skip" href="#sv-main">Skip to content</a>
 
@@ -938,7 +940,7 @@ export function App() {
             </a>
           ))}
           <a href="/svaasth-connect" onClick={() => setMenuOpen(false)}>
-            <span>WhatsApp Connect</span>
+            <span>Svaasth Connect</span>
             <span className="sv-addon-tag">Official API</span>
           </a>
           <a href="tel:+917796308778" onClick={() => setMenuOpen(false)}>
@@ -1806,7 +1808,7 @@ export function App() {
                 </p>
               </div>
               <a href="/svaasth-connect" className="sv-btn sv-btn-primary sv-btn-sm">
-                Explore WhatsApp Connect <Icon name="arrow" className="sv-ico-arrow" />
+                Explore Svaasth Connect <Icon name="arrow" className="sv-ico-arrow" />
               </a>
             </div>
 
@@ -1911,85 +1913,6 @@ export function App() {
           </div>
         </section>
       </main>
-
-      {/* 12. DEEP FOREST FOOTER */}
-      <footer className="sv-foot">
-        <div className="sv-wrap">
-          <p className="sv-emergency">
-            <strong>100% white-label · Private hospital cloud.</strong> Your hospital’s brand, templates, UHID series and records reside in an isolated database built solely for your care team.
-          </p>
-
-          <div className="sv-foot-grid">
-            <div className="sv-foot-brand">
-              <a
-                href="#sv-top"
-                className="sv-logo sv-logo-card"
-                aria-label="Svaasth HMS, home"
-                onClick={(e) => {
-                  e.preventDefault();
-                  smoothScrollTo('sv-top');
-                }}
-              >
-                <img className="sv-logo-wordmark" src="/svaasth.png" alt="Svaasth HMS — Hospital Management System" />
-              </a>
-              <p>Thoughtful hospital and clinic management software built for everyday Indian healthcare teams.</p>
-            </div>
-
-            <div>
-              <p className="sv-foot-h">Platform</p>
-              <ul>
-                <li><a href="#sv-services">OPD &amp; Reception</a></li>
-                <li><a href="#sv-workflow">Care Journey</a></li>
-                <li><a href="/svaasth-connect">WhatsApp Connect</a></li>
-                <li><a href="#sv-pricing">Pricing</a></li>
-                <li><a href="#sv-faq">FAQ</a></li>
-              </ul>
-            </div>
-
-            <div>
-              <p className="sv-foot-h">Solutions</p>
-              <ul>
-                <li><a href="/hospital-management-software">Hospital Software</a></li>
-                <li><a href="/clinic-management-software">Clinic Software</a></li>
-                <li><a href="/opd-management-software">OPD Queue Software</a></li>
-                <li><a href="/hospital-billing-software">Hospital Billing</a></li>
-                <li><a href="/digital-prescription-software">Digital Prescriptions</a></li>
-              </ul>
-            </div>
-
-            <div>
-              <p className="sv-foot-h">Company</p>
-              <ul>
-                <li><a href="/about">About Svaasth</a></li>
-                <li><a href="/contact">Contact Team</a></li>
-                <li><a href="/privacy">Privacy Policy</a></li>
-                <li><a href="/terms">Terms of Use</a></li>
-                <li><a href="/refund-policy">Refunds &amp; Cancellations</a></li>
-              </ul>
-            </div>
-
-            <div>
-              <p className="sv-foot-h">Direct Contact</p>
-              <ul>
-                <li><a href="tel:+917796308778">+91 77963 08778</a></li>
-                <li><a href="mailto:nityom@svaasth.in">nityom@svaasth.in</a></li>
-                <li><a href="https://wa.me/917796308778" target="_blank" rel="noreferrer">WhatsApp Support</a></li>
-                <li>Pune, Maharashtra, India</li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="sv-foot-legal">
-            <span>© {new Date().getFullYear()} Svaasth HMS · Built for Indian healthcare</span>
-            <span className="sv-foot-legal-links">
-              <a href="/privacy">Privacy</a>
-              <a href="/terms">Terms</a>
-              <a href="/refund-policy">Refunds</a>
-              <a href="/contact">Support</a>
-            </span>
-          </div>
-        </div>
-      </footer>
 
       {/* NATIVE MODAL DIALOG: BOOK WALKTHROUGH */}
       <dialog
@@ -2163,6 +2086,8 @@ export function App() {
         <Icon name="arrowUp" />
       </button>
     </div>
+    <GiantWordmarkFooter />
+    </>
   );
 }
 

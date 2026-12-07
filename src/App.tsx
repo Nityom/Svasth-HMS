@@ -904,7 +904,7 @@ export function App() {
             ))}
             <a href="/svaasth-connect" className="sv-nav-connect" title="Svaasth Connect for WhatsApp">
               <span className="sv-dot" aria-hidden="true" />
-              WhatsApp
+              Svaasth Connect
             </a>
           </nav>
 

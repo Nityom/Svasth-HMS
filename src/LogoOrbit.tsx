@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type * as ThreeTypes from 'three';
 
-export default function LogoOrbit() {
+export default function LogoOrbit({ scale = 1 }: { scale?: number }) {
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -31,7 +31,7 @@ export default function LogoOrbit() {
 
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(34, root.clientWidth / root.clientHeight, 0.1, 100);
-      camera.position.set(0, 0, 7.2);
+      camera.position.set(0, 0, 7.2 / scale);
 
       scene.add(new THREE.HemisphereLight(0xeaffef, 0x245945, 2.2));
       const keyLight = new THREE.DirectionalLight(0xffffff, 3.1);
@@ -212,7 +212,7 @@ export default function LogoOrbit() {
       cancelled = true;
       releaseScene();
     };
-  }, []);
+  }, [scale]);
 
   return (
     <div className="logo-orbit-scene" ref={rootRef} aria-label="Drag to rotate the interactive Svaasth HMS logo and orbital rings">

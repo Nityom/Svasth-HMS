@@ -1,178 +1,530 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-  ArrowRight,
-  Calendar,
-  Check,
-  CheckCheck,
-  Clock,
-  Download,
-  FileText,
-  LockKeyhole,
-  MessageCircle,
-  Phone,
-  Plus,
-  RefreshCw,
-  Send,
-  ShieldCheck,
-  Zap,
-  Menu,
-  X,
-  Bell,
-  Building2,
-  TrendingUp,
-} from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { animate } from 'framer-motion';
+import './svaasth-landing.css';
 
-/* ─────────────────────────── Data ─────────────────────────── */
-type WorkflowStep = {
-  number: string;
-  tag: string;
-  title: string;
-  description: string;
-  highlights: string[];
-  role: string;
-  icon: React.ElementType;
+/* ------------------------------------------------------------------ */
+/* Data                                                                */
+/* ------------------------------------------------------------------ */
+type BridgeAction = 'book' | 'queue' | 'rx' | 'remind';
+
+const BRIDGE_SCENES: Record<
+  BridgeAction,
+  {
+    label: string;
+    patientMsg: string;
+    botReply: string;
+    activeTokenIndex: number;
+    syncStatus: string;
+  }
+> = {
+  book: {
+    label: 'Book Dr. Sharma',
+    patientMsg: 'Namaste! Book Dr. Rajesh Sharma for knee pain today.',
+    botReply: 'Slot confirmed for Today 11:30 AM. Token #04 · Room 02 synced to your chart.',
+    activeTokenIndex: 2,
+    syncStatus: 'New booking pushed to Svaasth HMS · Token #04 created',
+  },
+  queue: {
+    label: 'Queue status',
+    patientMsg: 'How many patients are ahead for Token #04?',
+    botReply: 'Dr. Sharma is currently consulting Token #02. You are 2nd in queue (~15 min).',
+    activeTokenIndex: 0,
+    syncStatus: 'Live OPD room progress read directly from doctor console',
+  },
+  rx: {
+    label: 'Get Rx PDF',
+    patientMsg: 'Send my digital prescription PDF',
+    botReply: 'Signed letterhead PDF Rx_Anaya_Deshmukh.pdf delivered securely to this chat.',
+    activeTokenIndex: 2,
+    syncStatus: 'Prescription signed in Svaasth HMS · PDF pushed via API',
+  },
+  remind: {
+    label: 'Follow-up alert',
+    patientMsg: 'Confirm follow-up on Wed, 4 Nov',
+    botReply: 'Follow-up confirmed for Wednesday, 4 Nov at 11:00 AM with Dr. Sharma.',
+    activeTokenIndex: 1,
+    syncStatus: '7-day follow-up marked confirmed on receptionist schedule',
+  },
 };
 
-const workflowSteps: WorkflowStep[] = [
-  {
-    number: '01',
-    tag: 'Patient outreach',
-    title: 'Instant 24/7 patient discovery and chat start',
-    description:
-      'Patients initiate a conversation at any hour by scanning a reception QR code, tapping a link on Google Maps, or texting your verified clinic number. No app download required.',
-    highlights: [
-      'Custom QR standees for front-desk scanning',
-      'One-click WhatsApp link on Google Business profile',
-      'Instant automated greeting personalized to your clinic',
-    ],
-    role: 'Patient experience',
-    icon: MessageCircle,
-  },
-  {
-    number: '02',
-    tag: 'Appointments and slots',
-    title: 'Automated doctor booking and slot selection',
-    description:
-      'The assistant guides the patient through doctor profiles, clinical specialties, and open slots. The visit is confirmed in under 30 seconds.',
-    highlights: [
-      'Real-time doctor schedule and OPD timing sync',
-      'Multi-doctor and specialty selection roster',
-      'Zero double-booking or front-desk call queues',
-    ],
-    role: 'Automated scheduling',
-    icon: Calendar,
-  },
-  {
-    number: '03',
-    tag: 'HMS sync and token',
-    title: 'Instant Svaasth HMS sync and live OPD token',
-    description:
-      'Bookings push directly into your Svaasth HMS dashboard. If the patient is new, a UHID is created automatically and a digital token slip is delivered to WhatsApp.',
-    highlights: [
-      'Two-way real-time synchronization with Svaasth HMS',
-      'Digital token slip with verification code',
-      'Receptionist dashboard updates without manual data entry',
-    ],
-    role: 'Reception automation',
-    icon: Zap,
-  },
-  {
-    number: '04',
-    tag: 'Queue updates',
-    title: 'Real-time OPD queue alerts',
-    description:
-      'Keep patients informed about clinic delays or consult progress with automated notices: "Dr. Sharma is on Token #02. 2 patients ahead of you."',
-    highlights: [
-      'Reduces waiting room crowding and patient friction',
-      'Patients wait comfortably in nearby areas',
-      'Dynamic delay notices if emergency surgery occurs',
-    ],
-    role: 'Queue optimization',
-    icon: Bell,
-  },
-  {
-    number: '05',
-    tag: 'Records delivery',
-    title: 'Direct digital prescriptions and lab reports',
-    description:
-      'When the doctor finalizes consultation notes or tests are verified in Svaasth, letterhead-branded PDF documents are sent straight to the patient on WhatsApp.',
-    highlights: [
-      'Official letterhead PDF prescriptions sent automatically',
-      'Diagnostic reports and lab results delivered instantly',
-      'Encrypted and retained in the patient’s chat history',
-    ],
-    role: 'Clinical handover',
-    icon: FileText,
-  },
-  {
-    number: '06',
-    tag: 'Post-care retention',
-    title: 'Automated medication and follow-up reminders',
-    description:
-      'Keep follow-up adherence high. Svaasth Connect schedules automated check-ins based on the treatment plan with interactive confirmation buttons.',
-    highlights: [
-      '65% measured reduction in clinic no-show rates',
-      'One-tap confirm, reschedule, or cancel actions',
-      'Proactive care instructions and dosage notes',
-    ],
-    role: 'Patient retention',
-    icon: TrendingUp,
-  },
+const HMS_BOARD_ROWS = [
+  { token: '#02', name: 'Ramesh Kulkarni', uhid: 'CRX-0982 · 11:10 AM', status: 'In Room 02' },
+  { token: '#03', name: 'Priya Patil', uhid: 'CRX-1015 · 11:20 AM', status: 'Waiting Lobby' },
+  { token: '#04', name: 'Anaya Deshmukh', uhid: 'CRX-1042 · WhatsApp', status: 'Auto-Synced' },
 ];
 
-const connectFaqs = [
+const CONNECT_CAPABILITIES = [
+  {
+    icon: 'calendar',
+    title: '24/7 self-service booking',
+    desc: 'Patients book, reschedule or inspect open clinic slots at any hour without calling reception.',
+  },
+  {
+    icon: 'msg',
+    title: 'Live OPD queue alerts',
+    desc: 'Automatic token progression notices prevent crowded lobbies and calm anxious waiting rooms.',
+  },
+  {
+    icon: 'rx',
+    title: 'Letterhead Rx PDF delivery',
+    desc: 'Every finalized consultation automatically sends the clinic’s signed PDF prescription and receipt.',
+  },
+  {
+    icon: 'save',
+    title: '65% fewer missed visits',
+    desc: 'Timed 24-hour and 2-hour follow-up reminders with one-tap confirmation or rescheduling.',
+  },
+  {
+    icon: 'lock',
+    title: 'Official Meta Business tick',
+    desc: 'Operate cleanly on your own verified clinic number through official Meta WhatsApp Cloud API.',
+  },
+  {
+    icon: 'bill',
+    title: 'Two-way HMS synchronization',
+    desc: 'Zero copy-pasting — UHIDs, OPD tokens, payments and prescriptions stay in continuous lockstep.',
+  },
+] as const;
+
+const WORKFLOW_STEPS = [
+  {
+    num: '01',
+    role: 'Patient outreach',
+    title: 'Instant QR & Google Maps entry',
+    desc: 'Patients scan a front-desk standee or tap your clinic WhatsApp link. No mobile app installs or logins.',
+  },
+  {
+    num: '02',
+    role: 'Slot triage',
+    title: '30-second doctor & slot picker',
+    desc: 'Guided replies display real-time doctor availability and lock a confirmed slot straight inside chat.',
+  },
+  {
+    num: '03',
+    role: 'Reception automation',
+    title: 'UHID creation & Token #04 sync',
+    desc: 'New bookings appear on Svaasth HMS within 0.4s with a verified UHID and digital slip pushed back.',
+  },
+  {
+    num: '04',
+    role: 'Lobby calm',
+    title: 'Automated OPD delay & turn pings',
+    desc: 'Patients step in right when their turn nears instead of overcrowding your clinic waiting area.',
+  },
+  {
+    num: '05',
+    role: 'Clinical handover',
+    title: 'Official PDF Rx & lab reports',
+    desc: 'Doctor-signed prescriptions and diagnostic test PDFs land directly in the patient’s WhatsApp thread.',
+  },
+  {
+    num: '06',
+    role: 'Retention',
+    title: 'Smart medication & return follow-ups',
+    desc: 'Automated schedule check-ins boost repeat adherence and cut clinic no-shows by up to 65%.',
+  },
+] as const;
+
+const CONNECT_FAQS = [
   {
     q: 'Can we use our existing clinic phone number for Svaasth Connect?',
-    a: 'Yes. You can use an existing landline or mobile number provided it is not currently registered on a standard personal WhatsApp account. We assist with migration or allocating a dedicated business line.',
+    a: 'Yes. You can use an existing landline or mobile number provided it is not registered on a standard personal WhatsApp app. We handle onboarding or assign a dedicated clinic business line.',
   },
   {
-    q: 'Do patients need to install any new app?',
-    a: 'No. Everything operates directly inside standard WhatsApp, which patients already use every day. No downloads, account setups, or password management required.',
+    q: 'Do patients need to download a separate clinic app?',
+    a: 'No. Everything operates natively inside standard WhatsApp that your patients already open every day.',
   },
   {
-    q: 'How does Svaasth Connect integrate with our clinic or hospital HMS?',
-    a: 'Svaasth Connect is built natively for Svaasth HMS. Every booking, patient profile, token, and prescription syncs bidirectionally in real time with zero manual data entry.',
+    q: 'How does Svaasth Connect connect with our hospital HMS?',
+    a: 'It integrates natively over two-way real-time webhooks with Svaasth HMS — every token, patient UHID, PDF Rx and receipt syncs automatically.',
   },
   {
-    q: 'What is included in the ₹15,000 setup fee?',
-    a: 'The one-time setup fee covers Meta WhatsApp Business Cloud API registration, business verification guidance, dedicated webhook deployment, clinic bot workflow configuration, Svaasth HMS integration, and front-desk staff training.',
+    q: 'What is included in the ₹15,000 one-time setup?',
+    a: 'Meta WhatsApp Business Cloud API account onboarding, green tick guidance, webhook setup, custom clinic conversation tree and staff training.',
   },
   {
-    q: 'What does the ₹10,000 annual charge cover?',
-    a: 'The annual maintenance fee covers dedicated cloud server hosting for WhatsApp webhooks, 99.9% uptime SLA, ongoing Meta API version upgrades, clinical template updates, and priority technical support.',
+    q: 'What does the ₹10,000 annual fee cover?',
+    a: 'Dedicated webhook cloud hosting, 99.9% uptime SLA, ongoing Meta API upgrades, doctor roster edits and priority technical support.',
   },
   {
-    q: 'Are WhatsApp conversation charges included?',
-    a: 'Meta charges standard per-conversation rates (a few paise per conversation in India) for WhatsApp Business API messages. These are billed directly by Meta at actual cost with zero markup.',
+    q: 'Are Meta conversation fees included?',
+    a: 'Meta bills standard per-conversation fees (a few paise per chat in India) directly to your Meta billing account with zero Svaasth markup.',
   },
-  {
-    q: 'How long does implementation take?',
-    a: 'Typically 2 to 4 business days once Meta business verification documents are submitted. We configure all technical webhooks and templates so clinic operations continue smoothly.',
-  },
+] as const;
+
+const CONNECT_NAV = [
+  { label: 'Full platform', href: '/' },
+  { label: 'Capabilities', id: 'svc-capabilities' },
+  { label: 'Workflow', id: 'svc-workflow' },
+  { label: 'Flows', id: 'svc-flows' },
+  { label: 'Pricing', id: 'svc-pricing' },
+  { label: 'FAQ', id: 'svc-faq' },
 ];
 
-/* ─────────────────────────── Main Component ─────────────────────────── */
+/* ------------------------------------------------------------------ */
+/* Inline SVG Icons                                                    */
+/* ------------------------------------------------------------------ */
+function Icon({ name, className = '' }: { name: string; className?: string }) {
+  const p = {
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.75,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  };
+  let g = null;
+  if (name === 'calendar') {
+    g = (
+      <>
+        <rect {...p} x="3.5" y="5" width="17" height="15.5" rx="3" />
+        <path {...p} d="M8 3.5V6.5M16 3.5V6.5M3.5 10h17" />
+      </>
+    );
+  } else if (name === 'rx') {
+    g = (
+      <>
+        <path {...p} d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5Z" />
+        <path {...p} d="M14 3.5V8.5h5M9 13h6M9 16.5h4" />
+      </>
+    );
+  } else if (name === 'save') {
+    g = (
+      <>
+        <path {...p} d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" />
+        <path {...p} d="M17 21v-8H7v8M7 3v5h8" />
+      </>
+    );
+  } else if (name === 'bill') {
+    g = (
+      <>
+        <path {...p} d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" />
+        <path {...p} d="M9 8.5h6M9 12.5h6M9 16h3.5" />
+      </>
+    );
+  } else if (name === 'check') {
+    g = <path {...p} d="m5 12.5 4.5 4.5L19 7.5" />;
+  } else if (name === 'arrow') {
+    g = <path {...p} d="M5 12h14m-5-5 5 5-5 5" />;
+  } else if (name === 'arrowUp') {
+    g = <path {...p} d="M12 19V5m-6 6 6-6 6 6" />;
+  } else if (name === 'plus') {
+    g = <path {...p} d="M12 5v14M5 12h14" />;
+  } else if (name === 'close') {
+    g = <path {...p} d="M6 6l12 12M18 6 6 18" />;
+  } else if (name === 'lock') {
+    g = (
+      <>
+        <rect {...p} x="5" y="11" width="14" height="9.5" rx="2.5" />
+        <path {...p} d="M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11" />
+      </>
+    );
+  } else if (name === 'msg') {
+    g = <path {...p} d="M21 11.5a8.5 8.5 0 0 1-12.5 7.5L4 20l1.2-4.2A8.5 8.5 0 1 1 21 11.5Z" />;
+  }
+
+  return (
+    <svg className={`sv-ico ${className}`.trim()} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {g}
+    </svg>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
 export default function SvaasthConnect() {
-  const [activeTab, setActiveTab] = useState<'booking' | 'queue' | 'prescription' | 'reminder'>('booking');
-  const [expandedFaq, setExpandedFaq] = useState<number | null>(0);
-  const [modal, setModal] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const flowsRef = useRef<HTMLElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const cancelScrollRef = useRef<() => void>(() => {});
+
+  const [scrolled, setScrolled] = useState(false);
+  const [showTop, setShowTop] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [activeNav, setActiveNav] = useState('svc-capabilities');
+  const [navPill, setNavPill] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+
+  const [bridgeAction, setBridgeAction] = useState<BridgeAction>('book');
+  const [activeWfStep, setActiveWfStep] = useState(0);
+  const [activeScenario, setActiveScenario] = useState<'booking' | 'queue' | 'prescription' | 'reminder'>('booking');
+  const [flowProgress, setFlowProgress] = useState(0.25);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+
   const [submitted, setSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [menu, setMenu] = useState(false);
   const [form, setForm] = useState({
     hospital: '',
     doctor: '',
     phone: '',
     city: '',
-    specialty: 'Multispecialty Clinic',
+    specialty: 'Multispecialty Hospital',
   });
 
+  const scene = BRIDGE_SCENES[bridgeAction];
+
+  // Sliding navbar pill highlight
+  useEffect(() => {
+    const navEl = navRef.current;
+    if (!navEl) return;
+    const measure = () => {
+      const link = navEl.querySelector<HTMLElement>(`[data-nav="${activeNav}"]`);
+      if (link) setNavPill({ x: link.offsetLeft, y: link.offsetTop, w: link.offsetWidth, h: link.offsetHeight });
+    };
+    measure();
+    const win = navEl.ownerDocument.defaultView;
+    const ro = win && 'ResizeObserver' in win ? new win.ResizeObserver(measure) : null;
+    ro?.observe(navEl);
+    return () => ro?.disconnect();
+  }, [activeNav, scrolled]);
+
+  // Scroll sync + cursor breathing orb + intersection reveals
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const doc = root.ownerDocument;
+    const win = doc.defaultView;
+    if (!win) return;
+    const reduce = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    root.classList.add('sv-js');
+
+    // Fix host overflow:hidden quirk on html+body that breaks position:sticky
+    let restoreBody: (() => void) | null = null;
+    const fixRaf = win.requestAnimationFrame(() => {
+      const b = doc.body;
+      const bs = win.getComputedStyle(b);
+      const hs = win.getComputedStyle(doc.documentElement);
+      if (hs.overflowX !== 'visible' && (bs.overflowX === 'hidden' || bs.overflowY === 'auto')) {
+        const prev = [b.style.overflowX, b.style.overflowY];
+        b.style.overflowX = 'clip';
+        b.style.overflowY = 'visible';
+        restoreBody = () => {
+          b.style.overflowX = prev[0];
+          b.style.overflowY = prev[1];
+        };
+      }
+    });
+
+    const navIds = ['svc-capabilities', 'svc-workflow', 'svc-flows', 'svc-pricing', 'svc-faq'];
+    const navSections = navIds.map((id) => doc.getElementById(id)).filter((el): el is HTMLElement => Boolean(el));
+    const wfCards = Array.from(root.querySelectorAll<HTMLElement>('[data-wf-step]'));
+    const scenarios: Array<'booking' | 'queue' | 'prescription' | 'reminder'> = ['booking', 'queue', 'prescription', 'reminder'];
+
+    let raf = 0;
+    let lastScrolled = false;
+    let lastShowTop = false;
+    let lastWf = -1;
+    let lastScenIdx = -1;
+
+    const update = () => {
+      raf = 0;
+      const y = win.scrollY || doc.documentElement.scrollTop;
+      const isS = y > 16;
+      if (isS !== lastScrolled) {
+        lastScrolled = isS;
+        setScrolled(isS);
+      }
+      const shTop = y > 520;
+      if (shTop !== lastShowTop) {
+        lastShowTop = shTop;
+        setShowTop(shTop);
+      }
+
+      const probe = win.innerHeight * 0.35;
+      for (let i = navSections.length - 1; i >= 0; i--) {
+        if (navSections[i].getBoundingClientRect().top <= probe) {
+          setActiveNav(navSections[i].id);
+          break;
+        }
+      }
+
+      // Auto-highlight Continuous Workflow step closest to viewport center
+      if (wfCards.length) {
+        const mid = win.innerHeight * 0.5;
+        let bestWf = 0;
+        let bestDist = Infinity;
+        wfCards.forEach((el, idx) => {
+          const rect = el.getBoundingClientRect();
+          const dist = Math.abs(rect.top + rect.height / 2 - mid);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestWf = idx;
+          }
+        });
+        if (bestWf !== lastWf) {
+          lastWf = bestWf;
+          setActiveWfStep(bestWf);
+        }
+      }
+
+      // Auto-advance Interactive Preview patient conversation scenario on scroll
+      const runway = flowsRef.current;
+      if (runway && win.innerWidth > 960) {
+        const rect = runway.getBoundingClientRect();
+        const span = Math.max(1, runway.offsetHeight - win.innerHeight);
+        const rawProg = Math.min(0.999, Math.max(0, -rect.top / span));
+        const idx = Math.min(3, Math.floor(rawProg * 4));
+        setFlowProgress(Math.max(0.25, (idx + 1) * 0.25));
+        if (idx !== lastScenIdx) {
+          lastScenIdx = idx;
+          setActiveScenario(scenarios[idx]);
+        }
+      }
+    };
+    const onScroll = () => {
+      if (!raf) raf = win.requestAnimationFrame(update);
+    };
+    update();
+    win.addEventListener('scroll', onScroll, { passive: true });
+    win.addEventListener('resize', onScroll);
+
+    const orb = root.querySelector<HTMLElement>('.sv-orb');
+    let tx = 0;
+    let ty = 0;
+    let cx = 0;
+    let cy = 0;
+    let orbRaf = 0;
+    const tick = () => {
+      cx += (tx - cx) * 0.06;
+      cy += (ty - cy) * 0.06;
+      orb?.style.setProperty('--mx', cx.toFixed(2));
+      orb?.style.setProperty('--my', cy.toFixed(2));
+      orbRaf = Math.abs(tx - cx) + Math.abs(ty - cy) > 0.01 ? win.requestAnimationFrame(tick) : 0;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (reduce || e.pointerType !== 'mouse') return;
+      tx = (e.clientX / win.innerWidth - 0.5) * 2;
+      ty = (e.clientY / win.innerHeight - 0.5) * 2;
+      if (!orbRaf) orbRaf = win.requestAnimationFrame(tick);
+    };
+    win.addEventListener('pointermove', onMove, { passive: true });
+
+    const revealIo = new win.IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-in');
+            revealIo.unobserve(entry.target);
+          }
+        });
+      },
+      { rootMargin: '0px 0px -10% 0px', threshold: 0.14 },
+    );
+    root.querySelectorAll('[data-sv-rv]').forEach((el) => revealIo.observe(el));
+
+    return () => {
+      win.cancelAnimationFrame(fixRaf);
+      restoreBody?.();
+      if (raf) win.cancelAnimationFrame(raf);
+      if (orbRaf) win.cancelAnimationFrame(orbRaf);
+      win.removeEventListener('scroll', onScroll);
+      win.removeEventListener('resize', onScroll);
+      win.removeEventListener('pointermove', onMove);
+      revealIo.disconnect();
+      root.classList.remove('sv-js');
+    };
+  }, []);
+
+  // Light-dismiss fallback for native <dialog>
+  useEffect(() => {
+    const dlg = dialogRef.current;
+    if (!dlg || 'closedBy' in HTMLDialogElement.prototype) return;
+    let pressedOutside = false;
+    const outside = (e: PointerEvent) => {
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    const onDown = (e: PointerEvent) => {
+      pressedOutside = outside(e);
+    };
+    const onUp = (e: PointerEvent) => {
+      if (pressedOutside && outside(e)) dlg.close();
+    };
+    dlg.addEventListener('pointerdown', onDown);
+    dlg.addEventListener('pointerup', onUp);
+    return () => {
+      dlg.removeEventListener('pointerdown', onDown);
+      dlg.removeEventListener('pointerup', onUp);
+    };
+  }, []);
+
+  const smoothScrollTo = (targetId: string) => {
+    setMenuOpen(false);
+    const el = document.getElementById(targetId);
+    if (!el) return;
+    cancelScrollRef.current();
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const targetY = Math.max(0, window.scrollY + el.getBoundingClientRect().top - (targetId === 'sv-top' ? 0 : 92));
+    if (reduce) {
+      window.scrollTo(0, targetY);
+      return;
+    }
+    const startY = window.scrollY;
+    const dist = Math.abs(targetY - startY);
+    const stop = () => cancelScrollRef.current();
+    window.addEventListener('wheel', stop, { passive: true, once: true });
+    window.addEventListener('touchstart', stop, { passive: true, once: true });
+    const controls = animate(startY, targetY, {
+      duration: Math.min(1.15, Math.max(0.55, dist / 1800)),
+      ease: [0.22, 1, 0.36, 1],
+      onUpdate: (val) => window.scrollTo(0, val),
+      onComplete: () => {
+        window.removeEventListener('wheel', stop);
+        window.removeEventListener('touchstart', stop);
+      },
+    });
+    cancelScrollRef.current = () => {
+      controls.stop();
+      window.removeEventListener('wheel', stop);
+      window.removeEventListener('touchstart', stop);
+    };
+  };
+
+  const selectFlowScenario = (id: 'booking' | 'queue' | 'prescription' | 'reminder', idx: number) => {
+    setActiveScenario(id);
+    setFlowProgress((idx + 1) * 0.25);
+    const runway = flowsRef.current;
+    if (!runway || window.innerWidth <= 960) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const runwayTop = window.scrollY + runway.getBoundingClientRect().top;
+    const span = Math.max(0, runway.offsetHeight - window.innerHeight);
+    const targetY = runwayTop + span * (idx * 0.25 + 0.06);
+    if (reduce) {
+      window.scrollTo(0, targetY);
+      return;
+    }
+    cancelScrollRef.current();
+    const controls = animate(window.scrollY, targetY, {
+      duration: 0.65,
+      ease: [0.22, 1, 0.36, 1],
+      onUpdate: (val) => window.scrollTo(0, val),
+    });
+    cancelScrollRef.current = () => controls.stop();
+  };
+
+  const scrollToWfStep = (idx: number) => {
+    const el = rootRef.current?.querySelectorAll<HTMLElement>('[data-wf-step]')[idx];
+    if (!el) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      el.scrollIntoView({ behavior: 'auto', block: 'center' });
+      return;
+    }
+    cancelScrollRef.current();
+    const targetY = Math.max(0, window.scrollY + el.getBoundingClientRect().top - window.innerHeight * 0.38);
+    const controls = animate(window.scrollY, targetY, {
+      duration: 0.62,
+      ease: [0.22, 1, 0.36, 1],
+      onUpdate: (val) => window.scrollTo(0, val),
+    });
+    cancelScrollRef.current = () => controls.stop();
+  };
+
   const openDemo = () => {
-    setModal(true);
     setSubmitted(false);
     setSubmitError('');
+    dialogRef.current?.showModal();
   };
 
   const submitDemo = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -201,1067 +553,778 @@ export default function SvaasthConnect() {
       }
       setSubmitted(true);
     } catch {
-      setSubmitError('We could not send your request just now. Please try again or message us on WhatsApp.');
+      setSubmitError('We could not send your request just now. Please try again or reach us on WhatsApp.');
     } finally {
       setSending(false);
     }
   };
 
   return (
-    <div className="bg-[#f8faf9] text-[#16332a] min-h-screen flex flex-col font-sans antialiased selection:bg-[#e4ede8] selection:text-[#16332a]">
-      {/* ── Top Announcement ── */}
-      <div className="bg-[#eef3f0] border-b border-[#e1e9e4] text-[#2b4c40] px-4 py-2 text-xs text-center flex items-center justify-center gap-2">
-        <span className="w-1.5 h-1.5 rounded-full bg-[#16654b]" />
-        <span>Official Meta WhatsApp Business Cloud API integration for Svaasth HMS</span>
-        <span className="text-[#a4b8af]">·</span>
-        <span className="font-medium text-[#16654b]">Zero manual data entry</span>
-      </div>
+    <div ref={rootRef} className="sv">
+      <a className="sv-skip" href="#sv-main">Skip to content</a>
 
-      {/* ── Navigation ── */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-[#e4ede7] h-16 px-4 md:px-8 flex items-center justify-between">
-        <a href="/" className="flex items-center gap-2.5" aria-label="Svaasth HMS home">
-          <img className="h-8 w-auto object-contain" src="/svaasth.png" alt="Svaasth HMS" />
-        </a>
+      {/* FLOATING CAPSULE NAVBAR */}
+      <header className={`sv-nav${scrolled ? ' is-scrolled' : ''}${menuOpen ? ' is-open' : ''}`}>
+        <div className="sv-nav-in">
+          <a href="/" className="sv-logo" aria-label="Svaasth HMS, home">
+            <img className="sv-logo-wordmark" src="/svaasth.png" alt="Svaasth HMS — Hospital Management System" />
+          </a>
 
-        <nav className="hidden md:flex items-center gap-7 text-xs font-medium text-[#4a6358]">
-          <a href="/" className="hover:text-[#16654b] transition-colors">
-            Full platform
-          </a>
-          <a href="#workflow" className="hover:text-[#16654b] transition-colors">
-            Workflow
-          </a>
-          <a href="#demo" className="hover:text-[#16654b] transition-colors">
-            Preview
-          </a>
-          <a href="#pricing" className="hover:text-[#16654b] transition-colors">
-            Pricing
-          </a>
-          <a href="#faq" className="hover:text-[#16654b] transition-colors">
-            FAQ
-          </a>
-        </nav>
+          <nav className="sv-nav-links" ref={navRef} aria-label="Primary">
+            <span
+              className={`sv-nav-pill${navPill ? ' is-on' : ''}`}
+              aria-hidden="true"
+              style={
+                navPill
+                  ? ({
+                      transform: `translate(${navPill.x}px, ${navPill.y}px)`,
+                      width: navPill.w,
+                      height: navPill.h,
+                    } as CSSProperties)
+                  : undefined
+              }
+            />
+            {CONNECT_NAV.map((item) =>
+              item.href ? (
+                <a key={item.label} href={item.href}>
+                  {item.label}
+                </a>
+              ) : (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  data-nav={item.id}
+                  className={activeNav === item.id ? 'is-active' : ''}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveNav(item.id!);
+                    smoothScrollTo(item.id!);
+                  }}
+                >
+                  {item.label}
+                </a>
+              ),
+            )}
+          </nav>
 
-        <div className="flex items-center gap-3">
+          <div className="sv-nav-end">
+            <a href="tel:+917796308778" className="sv-nav-phone">+91 77963 08778</a>
+            <button type="button" className="sv-btn sv-btn-primary sv-btn-sm sv-btn-nav-hide" onClick={openDemo}>
+              Get WhatsApp setup
+            </button>
+            <button
+              type="button"
+              className="sv-burger"
+              aria-expanded={menuOpen}
+              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              <span />
+              <span />
+            </button>
+          </div>
+        </div>
+
+        <div className="sv-sheet" hidden={!menuOpen}>
+          {CONNECT_NAV.map((item) =>
+            item.href ? (
+              <a key={item.label} href={item.href} onClick={() => setMenuOpen(false)}>
+                {item.label}
+              </a>
+            ) : (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  smoothScrollTo(item.id!);
+                }}
+              >
+                {item.label}
+              </a>
+            ),
+          )}
+          <a href="tel:+917796308778" onClick={() => setMenuOpen(false)}>
+            Call +91 77963 08778
+          </a>
           <a
-            href="tel:+917796308778"
-            className="hidden lg:inline-flex items-center gap-1.5 text-xs text-[#4a6358] hover:text-[#16654b] transition-colors"
+            href="#svc-top"
+            onClick={(e) => {
+              e.preventDefault();
+              setMenuOpen(false);
+              openDemo();
+            }}
           >
-            <Phone size={14} className="text-[#768c82]" />
-            <span>+91 77963 08778</span>
+            <strong>Get WhatsApp setup</strong>
+            <Icon name="arrow" />
           </a>
-          <button
-            onClick={openDemo}
-            className="inline-flex items-center gap-1.5 bg-[#16654b] hover:bg-[#12533d] text-white px-3.5 py-2 rounded-lg text-xs font-medium transition-colors"
-          >
-            <span>Get WhatsApp setup</span>
-            <ArrowRight size={13} />
-          </button>
-          <button
-            className="md:hidden p-2 text-[#2b4c40] rounded-lg hover:bg-[#f1f5f3]"
-            aria-label="Toggle navigation menu"
-            onClick={() => setMenu(!menu)}
-          >
-            {menu ? <X size={18} /> : <Menu size={18} />}
-          </button>
         </div>
       </header>
 
-      {/* Mobile Drawer */}
-      <AnimatePresence>
-        {menu && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="md:hidden bg-white border-b border-[#e4ede7] px-6 py-4 flex flex-col gap-3 text-xs font-medium text-[#4a6358]"
-          >
-            <a href="/" onClick={() => setMenu(false)} className="py-2 border-b border-[#f1f5f3]">
-              Full platform
-            </a>
-            <a href="#workflow" onClick={() => setMenu(false)} className="py-2 border-b border-[#f1f5f3]">
-              Workflow
-            </a>
-            <a href="#demo" onClick={() => setMenu(false)} className="py-2 border-b border-[#f1f5f3]">
-              Preview
-            </a>
-            <a href="#pricing" onClick={() => setMenu(false)} className="py-2 border-b border-[#f1f5f3]">
-              Pricing
-            </a>
-            <a href="#faq" onClick={() => setMenu(false)} className="py-2">
-              FAQ
-            </a>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ── Hero Section ── */}
-      <section className="relative overflow-hidden pt-12 pb-16 md:pt-16 md:pb-24 px-4 md:px-8 max-w-7xl mx-auto w-full">
-        {/* Subtle clinical surface pattern */}
-        <div
-          className="absolute inset-0 pointer-events-none opacity-40 [mask-image:radial-gradient(ellipse_at_center,black_40%,transparent_75%)]"
-          style={{
-            backgroundImage: 'radial-gradient(#16654b 0.75px, transparent 0.75px)',
-            backgroundSize: '24px 24px',
-          }}
-        />
-
-        <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-          {/* Left Column: Copy & Live Clinic Metrics */}
-          <div className="lg:col-span-5 flex flex-col items-start z-10">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#eaf1ec] border border-[#d6e4dc] text-[#16654b] text-xs font-medium mb-5">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#16654b]" />
-              <span>Official WhatsApp Business Cloud API for Clinics</span>
-            </div>
-
-            <h1 className="text-4xl md:text-5xl lg:text-[54px] font-semibold tracking-tight text-[#16332a] leading-[1.08] mb-5 font-['Manrope']">
-              Svaasth Connect for WhatsApp
-            </h1>
-
-            <p className="text-base md:text-[17px] text-[#4a6358] leading-relaxed max-w-xl mb-7">
-              Turn WhatsApp into your clinic’s 24/7 automated front desk. Patients book visits in 30 seconds, receive
-              live OPD token queue updates, get official letterhead prescriptions, and follow-up care reminders without
-              downloading any new app.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-3 mb-8 w-full sm:w-auto">
-              <button
-                onClick={openDemo}
-                className="inline-flex items-center justify-center gap-2 bg-[#16654b] hover:bg-[#12533d] text-white px-5 py-3 rounded-lg text-xs font-medium transition-colors shadow-xs"
-              >
-                <span>Request WhatsApp setup</span>
-                <ArrowRight size={14} />
-              </button>
-              <a
-                href="https://wa.me/917796308778?text=Hi%20Svaasth%20team,%20I%20am%20interested%20in%20Svaasth%20Connect%20for%20WhatsApp."
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 bg-white hover:bg-[#f1f5f3] border border-[#d6e2db] text-[#2b4c40] px-5 py-3 rounded-lg text-xs font-medium transition-colors"
-              >
-                <MessageCircle size={15} className="text-[#16654b]" />
-                <span>Chat with our team</span>
-              </a>
-            </div>
-
-            {/* In-hero operational impact grid */}
-            <div className="grid grid-cols-3 gap-3 w-full max-w-lg p-3.5 bg-white border border-[#e2ece5] rounded-xl mb-6">
-              <div className="border-r border-[#edf3ef] pr-2">
-                <span className="text-[11px] text-[#768c82] block">Booking time</span>
-                <b className="text-base font-semibold text-[#16332a] font-['Manrope'] tabular-nums">&lt; 30s</b>
-                <span className="text-[10px] text-[#5a7368] block mt-0.5">Automated triage</span>
-              </div>
-              <div className="border-r border-[#edf3ef] pr-2 pl-2">
-                <span className="text-[11px] text-[#768c82] block">Queue crowding</span>
-                <b className="text-base font-semibold text-[#16332a] font-['Manrope'] tabular-nums">-65%</b>
-                <span className="text-[10px] text-[#5a7368] block mt-0.5">Live token notices</span>
-              </div>
-              <div className="pl-2">
-                <span className="text-[11px] text-[#768c82] block">Manual data entry</span>
-                <b className="text-base font-semibold text-[#16332a] font-['Manrope'] tabular-nums">0 hrs</b>
-                <span className="text-[10px] text-[#5a7368] block mt-0.5">Direct HMS sync</span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-y-2 gap-x-5 text-xs text-[#5a7368]">
-              <span className="inline-flex items-center gap-1.5">
-                <Check size={14} className="text-[#16654b]" />
-                Meta Cloud API verified
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Check size={14} className="text-[#16654b]" />
-                Two-way Svaasth HMS sync
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Check size={14} className="text-[#16654b]" />
-                Zero patient app downloads
-              </span>
-            </div>
+      <main id="sv-main">
+        {/* CENTERED HERO + WIDE DUAL-BRIDGE WHATSAPP <-> HMS STAGE */}
+        <section id="svc-top" className="svc-hero" aria-labelledby="svc-hero-title">
+          <div className="sv-orb" aria-hidden="true">
+            <span className="sv-orb-a" />
+            <span className="sv-orb-b" />
+            <span className="sv-orb-c" />
           </div>
 
-          {/* Right Column: Connected Stage (WhatsApp + Svaasth HMS Reception Board) */}
-          <div className="lg:col-span-7 flex flex-col xl:flex-row items-stretch gap-4 z-10">
-            {/* Panel 1: Svaasth HMS Reception OPD Dashboard */}
-            <div className="flex-1 bg-white border border-[#d6e2db] rounded-2xl shadow-xs overflow-hidden flex flex-col justify-between">
-              {/* Dashboard Header */}
-              <div className="bg-[#f8faf9] px-4 py-3 border-b border-[#e4ede7] flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#16654b]" />
-                  <b className="text-xs font-semibold text-[#16332a]">Svaasth HMS · OPD Reception</b>
-                </div>
-                <span className="text-[10px] font-mono text-[#16654b] bg-[#eaf1ec] border border-[#d6e4dc] px-2 py-0.5 rounded">
-                  Live Webhook: Active
-                </span>
-              </div>
-
-              {/* Clinic Doctor Roster Header */}
-              <div className="p-3.5 bg-white border-b border-[#edf3ef]">
-                <div className="flex items-center justify-between text-xs">
-                  <div>
-                    <span className="font-semibold text-[#16332a] block">Dr. Rajesh Sharma</span>
-                    <span className="text-[11px] text-[#768c82]">Orthopaedics · OPD Floor 1, Room 02</span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[11px] font-medium text-[#16654b] bg-[#eaf1ec] px-2 py-0.5 rounded">
-                      In Consultation
-                    </span>
-                    <span className="text-[10px] text-[#768c82] block mt-1 font-mono">Today: 14 visits</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Real-time Token Queue List */}
-              <div className="p-3.5 space-y-2 text-xs flex-1 bg-[#fafcfa]">
-                <div className="flex items-center justify-between text-[11px] text-[#768c82] pb-1 border-b border-[#eef4f0]">
-                  <span>Live OPD Queue</span>
-                  <span>Status &amp; Channel</span>
-                </div>
-
-                {/* Token #02 in room */}
-                <div className="p-2.5 rounded-lg bg-white border border-[#e4ede7] flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-mono font-semibold text-xs text-[#768c82] w-6">#02</span>
-                    <div>
-                      <span className="font-medium text-[#16332a] block">Ramesh Kulkarni</span>
-                      <span className="text-[10px] text-[#768c82] font-mono">UHID: CRX-0982 · 11:10 AM</span>
-                    </div>
-                  </div>
-                  <span className="text-[10px] text-[#3c564c] bg-[#edf3ef] px-2 py-0.5 rounded font-medium">
-                    In Room 02
-                  </span>
-                </div>
-
-                {/* Token #03 waiting */}
-                <div className="p-2.5 rounded-lg bg-white border border-[#e4ede7] flex items-center justify-between opacity-85">
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-mono font-semibold text-xs text-[#768c82] w-6">#03</span>
-                    <div>
-                      <span className="font-medium text-[#16332a] block">Priya Patil</span>
-                      <span className="text-[10px] text-[#768c82] font-mono">UHID: CRX-1015 · 11:20 AM</span>
-                    </div>
-                  </div>
-                  <span className="text-[10px] text-[#b45309] bg-[#fefce8] border border-[#fef08a] px-2 py-0.5 rounded font-medium">
-                    Waiting Room
-                  </span>
-                </div>
-
-                {/* Token #04 Just arrived via WhatsApp */}
-                <div className="p-2.5 rounded-lg bg-[#f0f7f3] border-2 border-[#16654b] flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-mono font-semibold text-xs text-[#16654b] w-6">#04</span>
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-semibold text-[#16332a]">Anaya Deshmukh</span>
-                        <span className="text-[9px] bg-[#daf1e2] text-[#16654b] font-medium px-1.5 py-0.2 rounded">
-                          WhatsApp
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-[#5a7368] font-mono">UHID: CRX-1042 · Today, 11:30 AM</span>
-                    </div>
-                  </div>
-                  <span className="text-[10px] text-[#16654b] bg-white border border-[#c6e4d0] px-2 py-0.5 rounded font-medium">
-                    Auto-Confirmed
-                  </span>
-                </div>
-              </div>
-
-              {/* Bottom HMS Status Bar */}
-              <div className="px-4 py-2.5 bg-white border-t border-[#edf3ef] flex items-center justify-between text-[11px] text-[#5a7368]">
-                <span className="flex items-center gap-1.5">
-                  <CheckCheck size={14} className="text-[#16654b]" />
-                  Two-way sync: Token slip delivered to patient
-                </span>
-                <span className="font-mono text-[10px] text-[#768c82]">Latency: 0.4s</span>
+          <div className="sv-wrap">
+            <div className="svc-hero-center">
+              <p className="sv-badge">
+                <span className="sv-dot" aria-hidden="true" />
+                Official Meta WhatsApp Business Cloud API · Built for Svaasth HMS
+              </p>
+              <h1 id="svc-hero-title" className="sv-h1">
+                Your front desk, inside <span>WhatsApp.</span>
+              </h1>
+              <p className="sv-lede">
+                Patients book consultations in 30 seconds, track live OPD queue tokens and receive letterhead prescriptions directly in WhatsApp — zero app installs, zero manual entry.
+              </p>
+              <div className="sv-hero-ctas">
+                <button type="button" className="sv-btn sv-btn-primary" onClick={openDemo}>
+                  Request WhatsApp setup <Icon name="arrow" className="sv-ico-arrow" />
+                </button>
+                <a
+                  href="https://wa.me/917796308778?text=Hi%20Svaasth%20team,%20I%20am%20interested%20in%20Svaasth%20Connect%20for%20WhatsApp."
+                  target="_blank"
+                  rel="noreferrer"
+                  className="sv-btn sv-btn-ghost"
+                >
+                  <Icon name="msg" /> Chat with our team
+                </a>
               </div>
             </div>
 
-            {/* Panel 2: Live WhatsApp Mobile Conversation */}
-            <div className="w-full xl:w-[320px] bg-white border border-[#d6e2db] rounded-2xl shadow-xs overflow-hidden flex flex-col">
-              {/* WhatsApp header */}
-              <div className="bg-[#12533d] text-white px-3.5 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-white">
-                    <Building2 size={15} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1">
-                      <span className="text-xs font-medium">Apex Hospital</span>
-                      <span className="w-3.5 h-3.5 rounded-full bg-[#16a34a] text-white flex items-center justify-center text-[8px]">
-                        ✓
-                      </span>
+            {/* Distinct Dual-Bridge Interactive Stage */}
+            <div className="svc-bridge" aria-label="Live two-way sync between WhatsApp and Svaasth HMS reception queue">
+              {/* Left: Live Clinic WhatsApp Assistant */}
+              <div className="svc-bridge-wa">
+                <div className="svc-wa-head">
+                  <div className="svc-wa-head-l">
+                    <span className="svc-wa-av" aria-hidden="true">AH</span>
+                    <div>
+                      <b>Apex Hospital <span className="sv-wa-tick" aria-hidden="true">✓</span></b>
+                      <small>Official clinic assistant</small>
                     </div>
-                    <span className="text-[10px] text-white/70 block">Official clinic assistant</span>
+                  </div>
+                  <small>10:14 AM</small>
+                </div>
+
+                <div className="svc-wa-body">
+                  <p className="sv-msg sv-msg-me" style={{ fontSize: 14 }}>{scene.patientMsg}</p>
+                  <div className="sv-msg sv-msg-slip" style={{ width: '100%' }}>
+                    <div className="sv-slip-head">
+                      <Icon name="check" /> Clinic assistant reply
+                    </div>
+                    <div className="sv-slip-meta">{scene.botReply}</div>
                   </div>
                 </div>
-                <span className="text-[10px] font-mono text-white/70">10:14 AM</span>
+
+                <div className="svc-wa-actions" role="radiogroup" aria-label="Try patient command">
+                  {(Object.keys(BRIDGE_SCENES) as BridgeAction[]).map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={bridgeAction === key}
+                      className={`svc-wa-act${bridgeAction === key ? ' is-on' : ''}`}
+                      onClick={() => setBridgeAction(key)}
+                    >
+                      {BRIDGE_SCENES[key].label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              {/* Chat thread */}
-              <div className="p-3 bg-[#f4f7f5] space-y-2.5 text-xs flex-1">
-                {/* User msg */}
-                <div className="flex justify-end">
-                  <div className="bg-[#daf1e2] text-[#16332a] p-2 rounded-xl rounded-tr-xs max-w-[88%] border border-[#c6e4d0]">
-                    <p className="leading-snug text-[11px]">Book consultation with Dr. Sharma for joint pain</p>
-                    <span className="block text-[9px] text-[#6b8277] text-right mt-0.5 font-mono">10:14 AM</span>
-                  </div>
+              {/* Right: Live Svaasth HMS OPD Roster */}
+              <div className="svc-bridge-hms">
+                <div className="svc-hms-head">
+                  <b><span className="sv-dot" aria-hidden="true" /> Svaasth HMS · Live OPD Queue</b>
+                  <span className="svc-hms-sync">Latency 0.4s</span>
                 </div>
 
-                {/* Bot options */}
-                <div className="flex justify-start">
-                  <div className="bg-white text-[#16332a] p-2.5 rounded-xl rounded-tl-xs max-w-[92%] border border-[#dce6e0] space-y-1.5">
-                    <p className="text-[11px] text-[#4a6358] leading-tight">
-                      Namaste. Dr. Rajesh Sharma has open slots today:
+                <div className="svc-hms-list">
+                  {HMS_BOARD_ROWS.map((row, idx) => (
+                    <div key={row.token} className={`svc-hms-row${scene.activeTokenIndex === idx ? ' is-active' : ''}`}>
+                      <div className="svc-hms-row-l">
+                        <span className="svc-hms-num">{row.token}</span>
+                        <div>
+                          <b>{row.name}</b>
+                          <small>{row.uhid}</small>
+                        </div>
+                      </div>
+                      <span className="svc-hms-pill">{row.status}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="svc-hms-foot">
+                  <span>{scene.syncStatus}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* HAIRLINE METRIC RIBBON */}
+        <section className="svc-ribbon" aria-label="Svaasth Connect key metrics">
+          <div className="sv-wrap">
+            <div className="svc-ribbon-grid">
+              <div className="svc-ribbon-item">
+                <strong>500M+</strong>
+                <span>WhatsApp users in India</span>
+              </div>
+              <div className="svc-ribbon-item">
+                <strong>-65%</strong>
+                <span>Clinic no-show drop</span>
+              </div>
+              <div className="svc-ribbon-item">
+                <strong>&lt; 30s</strong>
+                <span>Average slot booking time</span>
+              </div>
+              <div className="svc-ribbon-item">
+                <strong>99.9%</strong>
+                <span>Webhook uptime guarantee</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 3x2 CLEAN ARCHITECTURAL CAPABILITIES GRID */}
+        <section id="svc-capabilities" className="sv-services" aria-labelledby="svc-cap-h">
+          <div className="sv-wrap">
+            <div className="sv-head" data-sv-rv>
+              <p className="sv-eyebrow">Capabilities</p>
+              <h2 id="svc-cap-h" className="sv-h2">
+                Built for everyday <span>Indian clinical practice.</span>
+              </h2>
+            </div>
+
+            <div className="svc-grid3">
+              {CONNECT_CAPABILITIES.map((cap, idx) => (
+                <article
+                  key={cap.title}
+                  className="svc-cap-card"
+                  data-sv-rv
+                  style={{ '--d': `${(idx % 3) * 70}ms` } as CSSProperties}
+                >
+                  <span className="sv-svc-ico">
+                    <Icon name={cap.icon} />
+                  </span>
+                  <h3>{cap.title}</h3>
+                  <p>{cap.desc}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* TWO-COLUMN STICKY INTRO + 6-STEP SCROLL-DRIVEN TIMELINE */}
+        <section id="svc-workflow" className="svc-timeline-sec" aria-labelledby="svc-wf-h">
+          <div className="sv-wrap svc-timeline-layout">
+            <div className="svc-timeline-sticky" data-sv-rv>
+              <p className="sv-eyebrow">Continuous workflow</p>
+              <h2 id="svc-wf-h" className="sv-h2">
+                How the WhatsApp loop operates.
+              </h2>
+              <p className="sv-body">
+                Six automated touchpoints connect patient convenience directly with your front desk, doctor console and pharmacy.
+              </p>
+
+              <div className="svc-wf-rail" aria-hidden="true">
+                {WORKFLOW_STEPS.map((st, idx) => (
+                  <button
+                    key={st.num}
+                    type="button"
+                    aria-label={`Jump to step ${st.num}: ${st.title}`}
+                    className={`svc-wf-pip${idx <= activeWfStep ? ' is-on' : ''}`}
+                    onClick={() => scrollToWfStep(idx)}
+                  />
+                ))}
+              </div>
+              <p className="svc-wf-live" aria-live="polite">
+                {WORKFLOW_STEPS[activeWfStep].num} / 06 · {WORKFLOW_STEPS[activeWfStep].title}
+              </p>
+
+              <div className="sv-step-cta">
+                <button type="button" className="sv-btn sv-btn-primary sv-btn-sm" onClick={openDemo}>
+                  Book WhatsApp demo <Icon name="arrow" className="sv-ico-arrow" />
+                </button>
+              </div>
+            </div>
+
+            <ol className="svc-steps-list">
+              {WORKFLOW_STEPS.map((st, idx) => (
+                <li
+                  key={st.num}
+                  data-wf-step
+                  className={`svc-step-card${activeWfStep === idx ? ' is-active' : ''}`}
+                  onClick={() => scrollToWfStep(idx)}
+                >
+                  <span className="svc-step-badge">{st.num}</span>
+                  <div>
+                    <small>{st.role}</small>
+                    <h3>{st.title}</h3>
+                    <p>{st.desc}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* DEEP FOREST STICKY SCROLL-SCRUBBED SPOTLIGHT */}
+        <section id="svc-flows" ref={flowsRef} className="sv-wrap svc-flows-runway" aria-labelledby="svc-flow-h">
+          <div className="svc-spotlight">
+            <div className="sv-wrap sv-virtual-grid">
+              <div>
+                <p className="sv-eyebrow">Interactive preview</p>
+                <h2 id="svc-flow-h" className="sv-h2">
+                  Patient conversations across every visit stage.
+                </h2>
+                <p className="sv-body">
+                  Scroll through this section — or select a pill below — to watch patients move from booking to queue updates, digital Rx PDFs and follow-ups.
+                </p>
+
+                <div className="sv-scenario-tabs" role="radiogroup" aria-label="Conversation scenario">
+                  {(
+                    [
+                      { id: 'booking', label: '1. Booking' },
+                      { id: 'queue', label: '2. Live Queue' },
+                      { id: 'prescription', label: '3. Digital Rx' },
+                      { id: 'reminder', label: '4. Follow-up' },
+                    ] as const
+                  ).map((tab, idx) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={activeScenario === tab.id}
+                      className={`svc-scenario-btn${activeScenario === tab.id ? ' is-on' : ''}`}
+                      onClick={() => selectFlowScenario(tab.id, idx)}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="svc-flow-track" aria-hidden="true">
+                  <div className="svc-flow-fill" style={{ width: `${flowProgress * 100}%` }} />
+                </div>
+                <p className="svc-flow-hint">Keep scrolling to advance through all 4 stages</p>
+              </div>
+
+              <div className="sv-phone is-in" role="img" aria-label={`WhatsApp scenario ${activeScenario}`}>
+                <div className="sv-phone-screen">
+                  <div className="sv-phone-top">
+                    <span className="sv-phone-av" aria-hidden="true">AH</span>
+                    <p>
+                      <strong>
+                        Apex Hospital <span className="sv-wa-tick" aria-hidden="true">✓</span>
+                      </strong>
+                      <span>Official clinic assistant</span>
                     </p>
-                    <div className="grid grid-cols-2 gap-1 pt-0.5">
-                      <div className="bg-[#f8faf9] border border-[#d6e2db] text-[#16654b] py-1 px-1.5 rounded text-[10px] text-center font-medium">
-                        11:30 AM
-                      </div>
-                      <div className="bg-[#f8faf9] border border-[#d6e2db] text-[#16654b] py-1 px-1.5 rounded text-[10px] text-center font-medium">
-                        04:00 PM
-                      </div>
-                    </div>
                   </div>
-                </div>
 
-                {/* User selects */}
-                <div className="flex justify-end">
-                  <div className="bg-[#daf1e2] text-[#16332a] p-1.5 px-2.5 rounded-xl rounded-tr-xs border border-[#c6e4d0] text-[11px]">
-                    Selected: Today, 11:30 AM
-                  </div>
-                </div>
+                  <div className="sv-chat" key={activeScenario}>
+                    {activeScenario === 'booking' && (
+                      <>
+                        <p className="sv-msg sv-msg-me" style={{ '--d': '0ms' } as CSSProperties}>
+                          I would like to book an appointment with Dr. Sharma
+                        </p>
+                        <p className="sv-msg sv-msg-dr" style={{ '--d': '120ms' } as CSSProperties}>
+                          Welcome to Apex Hospital. Select an open slot with Dr. Rajesh Sharma:
+                        </p>
+                        <p className="sv-chip-row" style={{ '--d': '200ms' } as CSSProperties}>
+                          <span className="sv-chip is-on">11:30 AM · #04 ✓</span>
+                          <span className="sv-chip">4:30 PM · #12</span>
+                        </p>
+                        <div className="sv-msg sv-msg-slip" style={{ '--d': '280ms' } as CSSProperties}>
+                          <div className="sv-slip-head">
+                            <Icon name="check" /> Booking confirmed
+                          </div>
+                          <div className="sv-slip-meta">
+                            Token <b>#04</b> · Room 02 · UHID <b>CRX-1042</b>
+                          </div>
+                        </div>
+                      </>
+                    )}
 
-                {/* Confirmation Slip */}
-                <div className="flex justify-start">
-                  <div className="bg-[#f0f6f2] text-[#16332a] p-2.5 rounded-xl rounded-tl-xs max-w-[92%] border border-[#cfe0d5] space-y-1">
-                    <div className="flex items-center gap-1.5 text-[#16654b] text-[11px] font-semibold pb-1 border-b border-[#dce7e0]">
-                      <CheckCheck size={13} />
-                      <span>Appointment confirmed</span>
-                    </div>
-                    <div className="text-[11px] text-[#3c564c] space-y-0.5 pt-0.5 leading-snug">
-                      <div>
-                        Token: <span className="font-semibold text-[#16332a]">#04</span> · Room 02
-                      </div>
-                      <div>
-                        UHID: <span className="font-mono text-[10px]">CRX-1042</span>
-                      </div>
-                      <div>Patient: Anaya Deshmukh</div>
-                      <div>Time: Today, 11:30 AM</div>
-                    </div>
-                    <span className="block text-[9px] text-[#6b8277] pt-0.5">Live OPD queue updates will follow</span>
+                    {activeScenario === 'queue' && (
+                      <>
+                        <div className="sv-msg sv-msg-slip" style={{ '--d': '0ms' } as CSSProperties}>
+                          <div className="sv-slip-head">Live OPD queue update</div>
+                          <div className="sv-slip-meta">
+                            Dr. Sharma is on <b>Token #02</b>. 1 patient ahead (~15 min).
+                          </div>
+                        </div>
+                        <p className="sv-msg sv-msg-me" style={{ '--d': '180ms' } as CSSProperties}>
+                          Thank you. Arrived outside Room 02.
+                        </p>
+                      </>
+                    )}
+
+                    {activeScenario === 'prescription' && (
+                      <>
+                        <p className="sv-msg sv-msg-dr" style={{ '--d': '0ms' } as CSSProperties}>
+                          Dr. Rajesh Sharma has issued your signed digital prescription:
+                        </p>
+                        <div className="sv-msg sv-msg-slip" style={{ '--d': '140ms' } as CSSProperties}>
+                          <div className="sv-phone-pdf" style={{ marginTop: 0 }}>
+                            <span className="sv-phone-pdf-tag">PDF</span>
+                            <div className="sv-phone-pdf-meta">
+                              <b>Rx_Anaya_Deshmukh.pdf</b>
+                              <small>2 pages · 142 KB</small>
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {activeScenario === 'reminder' && (
+                      <>
+                        <p className="sv-msg sv-msg-dr" style={{ '--d': '0ms' } as CSSProperties}>
+                          Namaste Anaya ji. Follow-up reminder with Dr. Sharma on <b>Wed, 4 Nov at 11:00 AM</b>.
+                        </p>
+                        <p className="sv-chip-row" style={{ '--d': '140ms' } as CSSProperties}>
+                          <span className="sv-chip is-on">Confirm ✓</span>
+                          <span className="sv-chip">Reschedule</span>
+                        </p>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+        </section>
 
-              {/* Chat input placeholder */}
-              <div className="bg-white p-2 flex items-center gap-2 border-t border-[#e4ede7]">
-                <div className="flex-1 bg-[#f4f7f5] rounded-md px-2.5 py-1 text-[11px] text-[#768c82]">
-                  Type a reply...
+        {/* CONSOLIDATED TURNKEY PRICING CARD */}
+        <section id="svc-pricing" className="sv-pricing" aria-labelledby="svc-price-h">
+          <div className="sv-wrap">
+            <div className="sv-head sv-head-center" data-sv-rv>
+              <p className="sv-eyebrow">Simple &amp; transparent pricing</p>
+              <h2 id="svc-price-h" className="sv-h2">
+                Turnkey Meta onboarding &amp; <span>webhook hosting.</span>
+              </h2>
+            </div>
+
+            <div className="svc-price-card" data-sv-rv>
+              <div className="svc-price-top">
+                <div>
+                  <p className="sv-eyebrow">Healthcare integration</p>
+                  <h3 className="sv-h3" style={{ fontSize: 24, marginTop: 6 }}>Svaasth Connect for WhatsApp</h3>
                 </div>
-                <div className="w-6 h-6 rounded-md bg-[#16654b] text-white flex items-center justify-center">
-                  <Send size={12} />
+                <span className="sv-addon-tag">Official Meta Cloud API</span>
+              </div>
+
+              <div className="svc-price-figs">
+                <div>
+                  <span className="sv-ui-k">One-time onboarding &amp; setup</span>
+                  <div className="svc-price-num">₹15,000</div>
+                  <p className="sv-body" style={{ fontSize: 14, marginTop: 6 }}>Full onboarding, verification &amp; two-way HMS sync</p>
+                </div>
+                <div>
+                  <span className="sv-ui-k">Annual webhook cloud maintenance</span>
+                  <div className="svc-price-num">₹10,000 <small>/ year</small></div>
+                  <p className="sv-body" style={{ fontSize: 14, marginTop: 6 }}>Dedicated hosting, 99.9% SLA &amp; API compliance updates</p>
                 </div>
               </div>
-            </div>
-          </div>
-        </div>
-      </section>
 
-      {/* ── Key Metrics ── */}
-      <section className="bg-[#eef4f0] border-y border-[#dce6df] py-10 px-4 md:px-8">
-        <div className="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-          <div>
-            <div className="text-2xl md:text-3xl font-semibold text-[#16332a] font-['Manrope'] tabular-nums">
-              500M+
-            </div>
-            <div className="text-xs text-[#5a7368] mt-1">WhatsApp users in India</div>
-          </div>
-          <div>
-            <div className="text-2xl md:text-3xl font-semibold text-[#16332a] font-['Manrope'] tabular-nums">
-              65%
-            </div>
-            <div className="text-xs text-[#5a7368] mt-1">Reduction in clinic no-shows</div>
-          </div>
-          <div>
-            <div className="text-2xl md:text-3xl font-semibold text-[#16332a] font-['Manrope'] tabular-nums">
-              30s
-            </div>
-            <div className="text-xs text-[#5a7368] mt-1">Average booking completion</div>
-          </div>
-          <div>
-            <div className="text-2xl md:text-3xl font-semibold text-[#16332a] font-['Manrope'] tabular-nums">
-              99.9%
-            </div>
-            <div className="text-xs text-[#5a7368] mt-1">Webhook uptime SLA</div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Core Capabilities ── */}
-      <section className="py-20 px-4 md:px-8 max-w-7xl mx-auto w-full">
-        <div className="max-w-2xl mb-12">
-          <span className="text-xs font-medium text-[#16654b] block mb-2">Capabilities</span>
-          <h2 className="text-2xl md:text-3xl font-semibold text-[#16332a] tracking-tight font-['Manrope']">
-            Built for everyday Indian clinical practice
-          </h2>
-          <p className="text-sm text-[#4a6358] mt-2">
-            Over 95% of patients in India read WhatsApp messages within 3 minutes. Meet them where they already are.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {[
-            {
-              icon: Calendar,
-              title: '24/7 self-service booking',
-              desc: 'Patients book, reschedule, or check availability outside clinic operating hours without burdening reception.',
-            },
-            {
-              icon: Clock,
-              title: 'Live OPD queue alerts',
-              desc: 'Keep patients informed of token progression and consult delays, preventing crowded waiting areas.',
-            },
-            {
-              icon: FileText,
-              title: 'Letterhead prescription delivery',
-              desc: 'Automatically send doctors’ PDF prescriptions and billing receipts directly to WhatsApp after the visit.',
-            },
-            {
-              icon: RefreshCw,
-              title: '65% fewer no-shows',
-              desc: 'Automated 24-hour and 2-hour appointment reminders with one-tap confirm or reschedule actions.',
-            },
-            {
-              icon: ShieldCheck,
-              title: 'Official business verification',
-              desc: 'Operate on your official clinic phone number with Meta green tick verification guidance.',
-            },
-            {
-              icon: Zap,
-              title: 'Bidirectional Svaasth sync',
-              desc: 'Consultation records, tokens, patient profiles, and receipts flow directly between WhatsApp and Svaasth.',
-            },
-          ].map((item) => (
-            <div
-              key={item.title}
-              className="p-5 rounded-xl border border-[#e2ece5] bg-white hover:border-[#ccdcd1] transition-colors"
-            >
-              <div className="w-9 h-9 rounded-lg bg-[#edf3ef] text-[#16654b] flex items-center justify-center mb-4">
-                <item.icon size={18} />
-              </div>
-              <h3 className="text-sm font-semibold text-[#16332a] mb-1.5">{item.title}</h3>
-              <p className="text-xs text-[#5a7368] leading-relaxed">{item.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── Workflow Section ── */}
-      <section id="workflow" className="py-20 px-4 md:px-8 bg-[#f3f7f4] border-t border-[#e2ebe5]">
-        <div className="max-w-7xl mx-auto">
-          <div className="max-w-2xl mb-12">
-            <span className="text-xs font-medium text-[#16654b] block mb-2">Workflow</span>
-            <h2 className="text-2xl md:text-3xl font-semibold text-[#16332a] tracking-tight font-['Manrope']">
-              How the Svaasth Connect workflow operates
-            </h2>
-            <p className="text-sm text-[#4a6358] mt-2">
-              A continuous loop connecting patient convenience with your hospital front desk, consultation room, and pharmacy.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            {workflowSteps.map((step) => (
-              <div
-                key={step.number}
-                className="bg-white border border-[#e2ebe5] rounded-xl p-5 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
-              >
-                {/* Step meta */}
-                <div className="lg:col-span-3 flex lg:flex-col items-center lg:items-start justify-between border-b lg:border-b-0 lg:border-r border-[#eef4f0] pb-3 lg:pb-0 lg:pr-4">
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono text-xs font-semibold text-[#16654b] bg-[#eaf1ec] px-2 py-0.5 rounded">
-                      Step {step.number}
-                    </span>
-                    <span className="text-xs font-medium text-[#768c82] lg:hidden">{step.role}</span>
-                  </div>
-                  <div className="hidden lg:block mt-2">
-                    <span className="text-xs font-medium text-[#768c82] block">{step.role}</span>
-                  </div>
+              <div className="svc-price-lists">
+                <div>
+                  <h4>Setup includes</h4>
+                  <ul>
+                    <li><Icon name="check" /> Meta Business Cloud API verification &amp; onboarding</li>
+                    <li><Icon name="check" /> Clinic phone number migration &amp; registration</li>
+                    <li><Icon name="check" /> Custom clinic flow &amp; approved message templates</li>
+                    <li><Icon name="check" /> Bidirectional real-time sync with Svaasth HMS</li>
+                  </ul>
                 </div>
-
-                {/* Step description */}
-                <div className="lg:col-span-5">
-                  <h3 className="text-sm font-semibold text-[#16332a] mb-1.5">{step.title}</h3>
-                  <p className="text-xs text-[#5a7368] leading-relaxed">{step.description}</p>
-                </div>
-
-                {/* Step checklist */}
-                <div className="lg:col-span-4 bg-[#f8faf9] border border-[#e8efe9] rounded-lg p-3.5">
-                  <span className="text-[11px] font-medium text-[#3c564c] block mb-2">System actions</span>
-                  <ul className="space-y-1.5 text-xs text-[#4a6358]">
-                    {step.highlights.map((h) => (
-                      <li key={h} className="flex items-start gap-2">
-                        <Check size={13} className="text-[#16654b] shrink-0 mt-0.5" />
-                        <span>{h}</span>
-                      </li>
-                    ))}
+                <div>
+                  <h4>Annual charge covers</h4>
+                  <ul>
+                    <li><Icon name="check" /> Dedicated webhook cloud server &amp; 99.9% uptime SLA</li>
+                    <li><Icon name="check" /> Meta Cloud API version upgrades &amp; compliance</li>
+                    <li><Icon name="check" /> Doctor roster, timings &amp; template modifications</li>
+                    <li><Icon name="check" /> Priority phone &amp; WhatsApp support</li>
                   </ul>
                 </div>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
 
-      {/* ── Interactive Demo Preview ── */}
-      <section id="demo" className="py-20 px-4 md:px-8 max-w-7xl mx-auto w-full">
-        <div className="text-center max-w-2xl mx-auto mb-10">
-          <span className="text-xs font-medium text-[#16654b] block mb-2">Interactive preview</span>
-          <h2 className="text-2xl md:text-3xl font-semibold text-[#16332a] tracking-tight font-['Manrope']">
-            Patient conversation flows
-          </h2>
-          <p className="text-sm text-[#4a6358] mt-2">
-            Select a scenario to view how patients and staff interact with Svaasth Connect on WhatsApp.
-          </p>
-
-          {/* Scenario tabs */}
-          <div className="flex flex-wrap items-center justify-center gap-1.5 mt-6">
-            {[
-              { id: 'booking', label: '1. Appointment booking' },
-              { id: 'queue', label: '2. Live OPD queue alert' },
-              { id: 'prescription', label: '3. Digital prescription' },
-              { id: 'reminder', label: '4. Follow-up reminder' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id as any)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                  activeTab === tab.id
-                    ? 'bg-[#16654b] text-white'
-                    : 'bg-white text-[#4a6358] border border-[#d6e2db] hover:bg-[#f1f5f3]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* WhatsApp frame */}
-        <div className="max-w-sm mx-auto bg-white border border-[#d6e2db] rounded-2xl shadow-sm overflow-hidden">
-          <div className="bg-[#12533d] text-white px-4 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white">
-                <Building2 size={16} />
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-medium">Apex Hospital</span>
-                  <span className="w-3.5 h-3.5 rounded-full bg-[#16a34a] text-white flex items-center justify-center text-[9px]">
-                    ✓
-                  </span>
-                </div>
-                <span className="text-[10px] text-white/70 block">Official clinic assistant</span>
-              </div>
-            </div>
-            <span className="text-xs text-white/70 font-mono">10:02 AM</span>
-          </div>
-
-          <div className="p-4 bg-[#f4f7f5] min-h-[340px] space-y-3 text-xs">
-            {activeTab === 'booking' && (
-              <>
-                <div className="flex justify-end">
-                  <div className="bg-[#daf1e2] text-[#16332a] p-2.5 rounded-xl rounded-tr-xs max-w-[85%] border border-[#c6e4d0]">
-                    <p>I would like to book an appointment with Dr. Sharma</p>
-                    <span className="block text-[9px] text-[#6b8277] text-right mt-1 font-mono">10:02 AM</span>
-                  </div>
-                </div>
-                <div className="flex justify-start">
-                  <div className="bg-white text-[#16332a] p-3 rounded-xl rounded-tl-xs max-w-[90%] border border-[#dce6e0] space-y-2">
-                    <p className="text-[11px] text-[#4a6358]">
-                      Welcome to Apex Hospital. We found <b>Dr. Rajesh Sharma</b> (Orthopaedics). Select an open slot:
-                    </p>
-                    <div className="space-y-1 pt-0.5">
-                      <div className="p-2 border border-[#d6e2db] rounded-md font-medium text-[#16654b] bg-[#f8faf9] text-center text-xs">
-                        Today, 11:30 AM (Token #04)
-                      </div>
-                      <div className="p-2 border border-[#d6e2db] rounded-md font-medium text-[#16654b] bg-[#f8faf9] text-center text-xs">
-                        Today, 04:30 PM (Token #12)
-                      </div>
-                    </div>
-                    <span className="block text-[9px] text-[#768c82] font-mono">10:02 AM</span>
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <div className="bg-[#daf1e2] text-[#16332a] p-2 rounded-xl rounded-tr-xs max-w-[70%] border border-[#c6e4d0]">
-                    <p>Selected: Today, 11:30 AM</p>
-                    <span className="block text-[9px] text-[#6b8277] text-right mt-1 font-mono">10:03 AM</span>
-                  </div>
-                </div>
-                <div className="flex justify-start">
-                  <div className="bg-[#f0f6f2] text-[#16332a] p-3 rounded-xl rounded-tl-xs max-w-[90%] border border-[#cfe0d5] space-y-1">
-                    <div className="flex items-center gap-1.5 text-[#16654b] text-xs font-medium pb-1 border-b border-[#dce7e0]">
-                      <CheckCheck size={14} />
-                      <span>Booking confirmed</span>
-                    </div>
-                    <p className="text-[11px] text-[#3c564c] leading-relaxed pt-1">
-                      Token: <span className="font-semibold text-[#16332a]">#04</span> (Room 02)
-                      <br />
-                      Patient: Anaya Deshmukh
-                      <br />
-                      UHID: <span className="font-mono text-[10px]">CRX-1042</span>
-                      <br />
-                      Consultation fee: ₹400
-                    </p>
-                    <span className="block text-[9px] text-[#6b8277] pt-1">Auto-synced to Svaasth HMS</span>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {activeTab === 'queue' && (
-              <>
-                <div className="flex justify-start">
-                  <div className="bg-white text-[#16332a] p-3 rounded-xl rounded-tl-xs max-w-[90%] border border-[#dce6e0] space-y-2">
-                    <div className="flex items-center gap-1.5 text-[#b45309] font-medium text-xs">
-                      <Bell size={13} />
-                      <span>Live OPD queue update</span>
-                    </div>
-                    <p className="text-[11px] text-[#4a6358] leading-relaxed">
-                      Dr. Sharma is currently consulting Token #02. 1 patient is ahead of you.
-                    </p>
-                    <div className="p-2 bg-[#fefce8] border border-[#fef08a] rounded-md text-[#854d0e] text-xs">
-                      Estimated consultation: <b>11:25 AM</b>. Please proceed to Floor 1, Room 02.
-                    </div>
-                    <span className="block text-[9px] text-[#768c82] font-mono">11:15 AM</span>
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <div className="bg-[#daf1e2] text-[#16332a] p-2 rounded-xl rounded-tr-xs max-w-[70%] border border-[#c6e4d0]">
-                    <p>Thank you. Arrived outside Room 02.</p>
-                    <span className="block text-[9px] text-[#6b8277] text-right mt-1 font-mono">11:18 AM</span>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {activeTab === 'prescription' && (
-              <div className="flex justify-start">
-                <div className="bg-white text-[#16332a] p-3 rounded-xl rounded-tl-xs max-w-[90%] border border-[#dce6e0] space-y-2.5">
-                  <p className="text-[11px] text-[#4a6358]">
-                    Thank you for visiting Apex Hospital. Dr. Rajesh Sharma has issued your digital prescription:
-                  </p>
-                  <div className="p-2.5 bg-[#f4f7f5] border border-[#dce6df] rounded-lg flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-7 h-7 rounded bg-[#be123c] text-white flex items-center justify-center font-bold text-[9px] shrink-0">
-                        PDF
-                      </div>
-                      <div className="truncate">
-                        <span className="block truncate text-xs font-medium text-[#16332a]">
-                          Rx_Anaya_Deshmukh_28Oct.pdf
-                        </span>
-                        <span className="text-[10px] text-[#768c82] font-mono">2 pages · 142 KB</span>
-                      </div>
-                    </div>
-                    <button className="p-1.5 rounded bg-white border border-[#d6e2db] text-[#16654b]">
-                      <Download size={13} />
-                    </button>
-                  </div>
-                  <div className="text-[11px] text-[#4a6358] space-y-0.5 pt-1">
-                    <div>Medicines prescribed: 3 items</div>
-                    <div>Next follow-up: Wednesday, 4 Nov</div>
-                  </div>
-                  <span className="block text-[9px] text-[#768c82] font-mono">11:45 AM</span>
-                </div>
-              </div>
-            )}
-
-            {activeTab === 'reminder' && (
-              <div className="flex justify-start">
-                <div className="bg-white text-[#16332a] p-3 rounded-xl rounded-tl-xs max-w-[90%] border border-[#dce6e0] space-y-2">
-                  <p className="text-[11px] text-[#4a6358]">
-                    Namaste Anaya ji. This is a follow-up reminder for your consultation with Dr. Rajesh Sharma on{' '}
-                    <b>Wednesday, 4 Nov at 11:00 AM</b>.
-                  </p>
-                  <div className="space-y-1.5 pt-1">
-                    <button className="w-full py-1.5 px-3 bg-[#eaf1ec] border border-[#cfe0d5] text-[#16654b] rounded-md font-medium text-center text-xs">
-                      Confirm appointment
-                    </button>
-                    <button className="w-full py-1.5 px-3 bg-white border border-[#d6e2db] text-[#4a6358] rounded-md font-medium text-center text-xs">
-                      Reschedule date
-                    </button>
-                  </div>
-                  <span className="block text-[9px] text-[#768c82] font-mono">09:00 AM</span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="bg-white p-2.5 flex items-center gap-2 border-t border-[#e4ede7]">
-            <div className="flex-1 bg-[#f4f7f5] rounded-md px-3 py-1.5 text-[11px] text-[#768c82]">
-              Type a reply...
-            </div>
-            <div className="w-7 h-7 rounded-md bg-[#16654b] text-white flex items-center justify-center">
-              <Send size={13} />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Pricing Section ── */}
-      <section id="pricing" className="py-20 px-4 md:px-8 bg-[#f3f7f4] border-t border-[#e2ebe5]">
-        <div className="max-w-4xl mx-auto">
-          <div className="text-center max-w-xl mx-auto mb-12">
-            <span className="text-xs font-medium text-[#16654b] block mb-2">Pricing</span>
-            <h2 className="text-2xl md:text-3xl font-semibold text-[#16332a] tracking-tight font-['Manrope']">
-              Simple and transparent pricing
-            </h2>
-            <p className="text-sm text-[#4a6358] mt-2">
-              Turnkey setup with Meta verification, Svaasth HMS integration, and year-round support.
-            </p>
-          </div>
-
-          <div className="bg-white border border-[#d6e2db] rounded-2xl p-6 md:p-8 shadow-sm">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-[#eef4f0] gap-4">
-              <div>
-                <span className="text-xs font-medium text-[#768c82] block">Healthcare integration plan</span>
-                <h3 className="text-lg font-semibold text-[#16332a] mt-0.5">Svaasth Connect for WhatsApp</h3>
-                <p className="text-xs text-[#5a7368] mt-1">
-                  For single-doctor clinics, polyclinics, and hospitals using Svaasth HMS.
-                </p>
-              </div>
-              <span className="self-start sm:self-auto text-xs font-medium text-[#16654b] bg-[#eaf1ec] border border-[#d6e4dc] px-2.5 py-1 rounded">
-                Official Meta Cloud API
-              </span>
-            </div>
-
-            {/* Figures */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 py-6 border-b border-[#eef4f0]">
-              <div>
-                <span className="text-xs font-medium text-[#768c82] block">One-time setup fee</span>
-                <div className="text-3xl md:text-4xl font-semibold text-[#16332a] font-['Manrope'] mt-1 tabular-nums">
-                  ₹15,000
-                </div>
-                <p className="text-xs text-[#5a7368] mt-1">Full onboarding, verification and HMS sync</p>
-              </div>
-              <div className="sm:border-l sm:border-[#eef4f0] sm:pl-6">
-                <span className="text-xs font-medium text-[#768c82] block">Annual maintenance charge</span>
-                <div className="text-3xl md:text-4xl font-semibold text-[#16332a] font-['Manrope'] mt-1 tabular-nums">
-                  ₹10,000<span className="text-sm text-[#768c82] font-normal"> / year</span>
-                </div>
-                <p className="text-xs text-[#5a7368] mt-1">Dedicated cloud hosting and API updates</p>
-              </div>
-            </div>
-
-            {/* Features breakdown */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 py-6">
-              <div>
-                <h4 className="text-xs font-semibold text-[#16332a] uppercase tracking-wider mb-3">
-                  Setup fee includes:
-                </h4>
-                <ul className="space-y-2.5 text-xs text-[#4a6358]">
-                  {[
-                    'Meta WhatsApp Business Cloud API account creation',
-                    'Hospital green tick business verification guidance',
-                    'Clinic phone number registration and porting',
-                    'Bidirectional webhook sync with Svaasth HMS instance',
-                    'Custom clinic message tree and template approval',
-                    'Front-desk staff walkthrough and dry-run testing',
-                  ].map((i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <Check size={14} className="text-[#16654b] shrink-0 mt-0.5" />
-                      <span>{i}</span>
-                    </li>
-                  ))}
-                </ul>
+              <div className="svc-meta-note">
+                <strong>Conversation charges:</strong> Meta bills standard per-conversation fees (a few paise per conversation in India) directly to your Meta account — zero markup added by Svaasth.
               </div>
 
-              <div>
-                <h4 className="text-xs font-semibold text-[#16332a] uppercase tracking-wider mb-3">
-                  Annual charge includes:
-                </h4>
-                <ul className="space-y-2.5 text-xs text-[#4a6358]">
-                  {[
-                    'Dedicated cloud server hosting for WhatsApp webhooks',
-                    'Meta WhatsApp API continuous version updates and compliance',
-                    'Roster edits, timing modifications, and doctor changes',
-                    '99.9% uptime SLA for appointment webhooks',
-                    'Priority phone and WhatsApp technical support',
-                    'Automatic compatibility with future Svaasth HMS features',
-                  ].map((i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <Check size={14} className="text-[#16654b] shrink-0 mt-0.5" />
-                      <span>{i}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-
-            {/* WhatsApp message charges notice */}
-            <div className="p-3.5 bg-[#f8faf9] border border-[#e2ece5] rounded-lg text-xs text-[#5a7368] leading-relaxed mb-6">
-              <b>Conversation rates:</b> Meta charges standard per-conversation rates (a few paise per conversation in India)
-              directly to your Meta billing account. No surcharges or markups are added by Svaasth.
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center gap-3">
-              <button
-                onClick={openDemo}
-                className="w-full sm:w-auto flex-1 bg-[#16654b] hover:bg-[#12533d] text-white py-2.5 px-6 rounded-lg text-xs font-medium transition-colors text-center"
-              >
-                Get started with Svaasth Connect
-              </button>
-              <a
-                href="https://wa.me/917796308778?text=Hello,%20I%20would%20like%20to%20know%20more%20about%20Svaasth%20Connect%20for%20WhatsApp."
-                target="_blank"
-                rel="noreferrer"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 border border-[#d6e2db] bg-white hover:bg-[#f1f5f3] text-[#2b4c40] py-2.5 px-5 rounded-lg text-xs font-medium transition-colors"
-              >
-                <MessageCircle size={15} className="text-[#16654b]" />
-                <span>Talk on WhatsApp</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── FAQ Section ── */}
-      <section id="faq" className="py-20 px-4 md:px-8 max-w-4xl mx-auto w-full">
-        <div className="text-center max-w-xl mx-auto mb-12">
-          <span className="text-xs font-medium text-[#16654b] block mb-2">Common questions</span>
-          <h2 className="text-2xl md:text-3xl font-semibold text-[#16332a] tracking-tight font-['Manrope']">
-            Frequently asked questions
-          </h2>
-          <p className="text-sm text-[#4a6358] mt-2">
-            Details on setup, technical integration, and day-to-day clinic operations.
-          </p>
-        </div>
-
-        <div className="space-y-2.5">
-          {connectFaqs.map((faq, index) => (
-            <div key={faq.q} className="bg-white border border-[#e2ece5] rounded-xl overflow-hidden">
-              <button
-                onClick={() => setExpandedFaq(expandedFaq === index ? null : index)}
-                className="w-full text-left p-4 md:p-5 flex items-center justify-between gap-4 text-xs md:text-sm font-medium text-[#16332a] hover:text-[#16654b] transition-colors"
-              >
-                <span>{faq.q}</span>
-                <span
-                  className={`w-5 h-5 rounded flex items-center justify-center shrink-0 text-[#768c82] transition-transform ${
-                    expandedFaq === index ? 'rotate-45' : ''
-                  }`}
+              <div className="sv-step-cta" style={{ marginTop: 0 }}>
+                <button type="button" className="sv-btn sv-btn-primary" style={{ flex: 1 }} onClick={openDemo}>
+                  Get started with Svaasth Connect <Icon name="arrow" className="sv-ico-arrow" />
+                </button>
+                <a
+                  href="https://wa.me/917796308778?text=Hello,%20I%20would%20like%20to%20know%20more%20about%20Svaasth%20Connect."
+                  target="_blank"
+                  rel="noreferrer"
+                  className="sv-btn sv-btn-ghost"
                 >
-                  <Plus size={15} />
-                </span>
-              </button>
-              {expandedFaq === index && (
-                <div className="px-4 md:px-5 pb-5 text-xs text-[#5a7368] leading-relaxed border-t border-[#f1f5f3] pt-3">
-                  {faq.a}
-                </div>
-              )}
+                  <Icon name="msg" /> Talk on WhatsApp
+                </a>
+              </div>
             </div>
-          ))}
-        </div>
-      </section>
+          </div>
+        </section>
 
-      {/* ── Closing CTA ── */}
-      <section className="bg-[#16332a] text-white py-16 px-4 md:px-8">
-        <div className="max-w-4xl mx-auto text-center">
-          <span className="text-xs font-medium text-[#a4c9b8] block mb-2">Ready to get started</span>
-          <h2 className="text-2xl md:text-4xl font-semibold font-['Manrope'] tracking-tight mb-4 text-white">
-            Connect your clinic with WhatsApp
-          </h2>
-          <p className="text-sm text-[#c6ded3] max-w-xl mx-auto mb-8 leading-relaxed">
-            Setup takes 48 to 72 hours with end-to-end guidance from our healthcare technical team.
+        {/* FAQ ACCORDION */}
+        <section id="svc-faq" className="sv-faq" aria-labelledby="svc-faq-h">
+          <div className="sv-wrap sv-faq-grid">
+            <div data-sv-rv>
+              <p className="sv-eyebrow">Common questions</p>
+              <h2 id="svc-faq-h" className="sv-h2">Frequently asked questions.</h2>
+              <p className="sv-body sv-faq-aside">
+                Want to use your clinic’s existing reception number? Reach our engineering team on{' '}
+                <a href="https://wa.me/917796308778" target="_blank" rel="noreferrer">
+                  WhatsApp (+91 77963 08778)
+                </a>
+                .
+              </p>
+            </div>
+
+            <div className="sv-acc">
+              {CONNECT_FAQS.map((item, idx) => {
+                const isOpen = openFaq === idx;
+                return (
+                  <div key={item.q} className={`sv-acc-item${isOpen ? ' is-open' : ''}`}>
+                    <h3 className="sv-acc-h">
+                      <button
+                        type="button"
+                        id={`svc-faq-b${idx}`}
+                        aria-expanded={isOpen}
+                        aria-controls={`svc-faq-p${idx}`}
+                        onClick={() => setOpenFaq(isOpen ? null : idx)}
+                      >
+                        {item.q}
+                        <span className="sv-acc-ico" aria-hidden="true">
+                          <Icon name="plus" />
+                        </span>
+                      </button>
+                    </h3>
+                    <div
+                      id={`svc-faq-p${idx}`}
+                      role="region"
+                      aria-labelledby={`svc-faq-b${idx}`}
+                      className="sv-acc-panel"
+                      aria-hidden={!isOpen}
+                    >
+                      <div>
+                        <p>{item.a}</p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* DEEP FOREST FOOTER */}
+      <footer className="sv-foot">
+        <div className="sv-wrap">
+          <p className="sv-emergency">
+            <strong>Official Meta WhatsApp Business Cloud API.</strong> Encrypted hospital messaging connected straight to your isolated Svaasth HMS workspace.
           </p>
 
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <button
-              onClick={openDemo}
-              className="bg-white text-[#16332a] hover:bg-[#f1f5f3] text-xs font-medium px-5 py-2.5 rounded-lg transition-colors"
-            >
-              Request WhatsApp setup
-            </button>
-            <a
-              href="https://wa.me/917796308778?text=Hello,%20I%20would%20like%20to%20get%20started%20with%20Svaasth%20Connect."
-              target="_blank"
-              rel="noreferrer"
-              className="bg-transparent text-white border border-white/20 hover:bg-white/10 text-xs font-medium px-5 py-2.5 rounded-lg transition-colors inline-flex items-center gap-1.5"
-            >
-              <MessageCircle size={15} />
-              <span>Chat on WhatsApp</span>
-            </a>
-          </div>
-        </div>
-      </section>
+          <div className="sv-foot-grid">
+            <div className="sv-foot-brand">
+              <a href="/" className="sv-logo sv-logo-card" aria-label="Svaasth HMS, home">
+                <img className="sv-logo-wordmark" src="/svaasth.png" alt="Svaasth HMS — Hospital Management System" />
+              </a>
+              <p>Svaasth Connect for WhatsApp — 24/7 bookings, live OPD queues and letterhead Rx delivery.</p>
+            </div>
 
-      {/* ── Footer ── */}
-      <footer className="bg-white py-8 px-4 md:px-8 border-t border-[#e4ede7] text-xs text-[#6b8277]">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <a href="/" aria-label="Svaasth HMS">
-              <img src="/svaasth.png" alt="Svaasth HMS" className="h-6 w-auto object-contain" />
-            </a>
-            <span className="text-[#d6e2db]">|</span>
-            <span>Svaasth Connect for WhatsApp</span>
-          </div>
+            <div>
+              <p className="sv-foot-h">Svaasth Connect</p>
+              <ul>
+                <li><a href="#svc-capabilities" onClick={(e) => { e.preventDefault(); smoothScrollTo('svc-capabilities'); }}>Capabilities</a></li>
+                <li><a href="#svc-workflow" onClick={(e) => { e.preventDefault(); smoothScrollTo('svc-workflow'); }}>Workflow</a></li>
+                <li><a href="#svc-flows" onClick={(e) => { e.preventDefault(); smoothScrollTo('svc-flows'); }}>Flows</a></li>
+                <li><a href="#svc-pricing" onClick={(e) => { e.preventDefault(); smoothScrollTo('svc-pricing'); }}>Pricing</a></li>
+                <li><a href="#svc-faq" onClick={(e) => { e.preventDefault(); smoothScrollTo('svc-faq'); }}>FAQ</a></li>
+              </ul>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-5 text-xs text-[#4a6358]">
-            <a href="/" className="hover:text-[#16654b] transition-colors">
-              Home
-            </a>
-            <a href="/#features" className="hover:text-[#16654b] transition-colors">
-              Platform
-            </a>
-            <a href="/#preview" className="hover:text-[#16654b] transition-colors">
-              Product tour
-            </a>
-            <a href="/about" className="hover:text-[#16654b] transition-colors">
-              About
-            </a>
-            <a href="/contact" className="hover:text-[#16654b] transition-colors">
-              Contact
-            </a>
-            <a href="/privacy" className="hover:text-[#16654b] transition-colors">
-              Privacy policy
-            </a>
-            <a href="mailto:nityom@svaasth.in" className="hover:text-[#16654b] transition-colors">
-              nityom@svaasth.in
-            </a>
+            <div>
+              <p className="sv-foot-h">Full Platform</p>
+              <ul>
+                <li><a href="/">Svaasth HMS Home</a></li>
+                <li><a href="/hospital-management-software">Hospital Software</a></li>
+                <li><a href="/clinic-management-software">Clinic Software</a></li>
+                <li><a href="/opd-management-software">OPD Queue Software</a></li>
+                <li><a href="/digital-prescription-software">Digital Prescriptions</a></li>
+              </ul>
+            </div>
+
+            <div>
+              <p className="sv-foot-h">Company</p>
+              <ul>
+                <li><a href="/about">About Svaasth</a></li>
+                <li><a href="/contact">Contact Team</a></li>
+                <li><a href="/privacy">Privacy Policy</a></li>
+                <li><a href="/terms">Terms of Use</a></li>
+                <li><a href="/refund-policy">Refunds &amp; Cancellations</a></li>
+              </ul>
+            </div>
+
+            <div>
+              <p className="sv-foot-h">Direct Contact</p>
+              <ul>
+                <li><a href="tel:+917796308778">+91 77963 08778</a></li>
+                <li><a href="mailto:nityom@svaasth.in">nityom@svaasth.in</a></li>
+                <li><a href="https://wa.me/917796308778" target="_blank" rel="noreferrer">WhatsApp Support</a></li>
+                <li>Pune, Maharashtra, India</li>
+              </ul>
+            </div>
           </div>
 
-          <div>© {new Date().getFullYear()} Svaasth HMS. Built for Indian healthcare.</div>
+          <div className="sv-foot-legal">
+            <span>© {new Date().getFullYear()} Svaasth HMS · Built for Indian healthcare</span>
+            <span className="sv-foot-legal-links">
+              <a href="/privacy">Privacy</a>
+              <a href="/terms">Terms</a>
+              <a href="/refund-policy">Refunds</a>
+              <a href="/contact">Support</a>
+            </span>
+          </div>
         </div>
       </footer>
 
-      {/* ── Walkthrough Modal ── */}
-      <AnimatePresence>
-        {modal && (
-          <div
-            className="fixed inset-0 bg-[#16332a]/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
-            onClick={(e) => e.target === e.currentTarget && setModal(false)}
+      {/* NATIVE WALKTHROUGH DIALOG */}
+      <dialog
+        ref={dialogRef}
+        className="sv-dialog"
+        aria-labelledby="svc-dlg-title"
+        {...({ closedby: 'any' } as Record<string, string>)}
+      >
+        <div className="sv-dialog-in">
+          <button
+            type="button"
+            className="sv-dialog-close"
+            aria-label="Close walkthrough form"
+            onClick={() => dialogRef.current?.close()}
           >
-            <div className="bg-white border border-[#d6e2db] rounded-xl p-6 md:p-7 max-w-md w-full shadow-lg relative max-h-[90vh] overflow-y-auto">
-              <button
-                className="absolute top-4 right-4 text-[#768c82] hover:text-[#16332a] transition-colors"
-                onClick={() => setModal(false)}
-                aria-label="Close"
-              >
-                <X size={16} />
-              </button>
+            <Icon name="close" />
+          </button>
 
-              {!submitted ? (
-                <>
-                  <span className="text-xs font-medium text-[#16654b] block mb-1">Clinic walkthrough</span>
-                  <h2 className="text-xl font-semibold text-[#16332a] font-['Manrope'] mb-1">
-                    Get Svaasth Connect
-                  </h2>
-                  <p className="text-xs text-[#5a7368] mb-5">
-                    Provide your clinic details to coordinate an automated WhatsApp workflow walkthrough.
-                  </p>
+          {!submitted ? (
+            <>
+              <p className="sv-eyebrow">Clinic walkthrough</p>
+              <h1 id="svc-dlg-title">Get Svaasth Connect.</h1>
+              <p className="sv-dialog-sub">
+                Provide your clinic details to coordinate an automated WhatsApp workflow walkthrough.
+              </p>
 
-                  <form onSubmit={submitDemo} className="space-y-3.5 text-xs">
-                    <div>
-                      <label className="block text-xs font-medium text-[#2b4c40] mb-1">Hospital or clinic name</label>
-                      <input
-                        required
-                        className="w-full border border-[#d6e2db] rounded-lg px-3 py-2 text-xs text-[#16332a] focus:outline-none focus:border-[#16654b]"
-                        value={form.hospital}
-                        placeholder="e.g. Apex Multispeciality Hospital"
-                        onChange={(e) => setForm({ ...form, hospital: e.target.value })}
-                      />
-                    </div>
+              <form onSubmit={submitDemo}>
+                <label>
+                  Hospital or clinic name
+                  <input
+                    required
+                    autoFocus
+                    value={form.hospital}
+                    placeholder="e.g. Apex Multispeciality Hospital"
+                    onChange={(e) => setForm({ ...form, hospital: e.target.value })}
+                  />
+                </label>
 
-                    <div>
-                      <label className="block text-xs font-medium text-[#2b4c40] mb-1">Doctor or contact person</label>
-                      <input
-                        required
-                        className="w-full border border-[#d6e2db] rounded-lg px-3 py-2 text-xs text-[#16332a] focus:outline-none focus:border-[#16654b]"
-                        value={form.doctor}
-                        placeholder="e.g. Dr. Ramesh Patil"
-                        onChange={(e) => setForm({ ...form, doctor: e.target.value })}
-                      />
-                    </div>
+                <label>
+                  Doctor or contact person
+                  <input
+                    required
+                    value={form.doctor}
+                    placeholder="e.g. Dr. Ramesh Patil"
+                    onChange={(e) => setForm({ ...form, doctor: e.target.value })}
+                  />
+                </label>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-medium text-[#2b4c40] mb-1">WhatsApp phone number</label>
-                        <input
-                          required
-                          type="tel"
-                          className="w-full border border-[#d6e2db] rounded-lg px-3 py-2 text-xs text-[#16332a] focus:outline-none focus:border-[#16654b]"
-                          value={form.phone}
-                          placeholder="+91 98765 43210"
-                          onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-[#2b4c40] mb-1">City</label>
-                        <input
-                          required
-                          className="w-full border border-[#d6e2db] rounded-lg px-3 py-2 text-xs text-[#16332a] focus:outline-none focus:border-[#16654b]"
-                          value={form.city}
-                          placeholder="e.g. Pune"
-                          onChange={(e) => setForm({ ...form, city: e.target.value })}
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-[#2b4c40] mb-1">Specialty or clinic type</label>
-                      <select
-                        className="w-full border border-[#d6e2db] rounded-lg px-3 py-2 text-xs text-[#16332a] focus:outline-none focus:border-[#16654b] bg-white"
-                        value={form.specialty}
-                        onChange={(e) => setForm({ ...form, specialty: e.target.value })}
-                      >
-                        <option>Multispecialty Hospital</option>
-                        <option>Orthopaedics</option>
-                        <option>Obstetrics &amp; Gynecology</option>
-                        <option>Dental Clinic</option>
-                        <option>General Surgery / Daycare</option>
-                        <option>Single-Doctor Clinic</option>
-                        <option>Diagnostic &amp; Pathology Lab</option>
-                        <option>Other</option>
-                      </select>
-                    </div>
-
-                    {submitError && (
-                      <p className="text-xs text-[#be123c] bg-[#fff1f2] p-2.5 rounded-lg border border-[#fecdd3]">
-                        {submitError}
-                      </p>
-                    )}
-
-                    <button
-                      type="submit"
-                      disabled={sending}
-                      className="w-full bg-[#16654b] hover:bg-[#12533d] text-white py-2.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50 mt-1"
-                    >
-                      {sending ? 'Sending request...' : 'Schedule walkthrough'}
-                    </button>
-                  </form>
-                  <small className="flex items-center justify-center gap-1.5 text-[11px] text-[#768c82] mt-3">
-                    <LockKeyhole size={11} />
-                    Your contact details are used exclusively for arranging your demo.
-                  </small>
-                </>
-              ) : (
-                <div className="text-center py-6">
-                  <div className="w-10 h-10 bg-[#eaf1ec] text-[#16654b] rounded-full flex items-center justify-center mx-auto mb-3">
-                    <Check size={20} />
-                  </div>
-                  <h3 className="text-base font-semibold text-[#16332a] mb-1 font-['Manrope']">
-                    Walkthrough requested
-                  </h3>
-                  <p className="text-xs text-[#5a7368] max-w-xs mx-auto mb-5">
-                    Our team will contact you shortly on WhatsApp to coordinate your setup.
-                  </p>
-                  <button
-                    onClick={() => setModal(false)}
-                    className="bg-[#16654b] text-white px-5 py-2 rounded-lg text-xs font-medium hover:bg-[#12533d] transition-colors"
-                  >
-                    Done
-                  </button>
+                <div className="sv-dialog-row">
+                  <label>
+                    WhatsApp phone number
+                    <input
+                      required
+                      type="tel"
+                      value={form.phone}
+                      placeholder="+91 98765 43210"
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    City
+                    <input
+                      required
+                      value={form.city}
+                      placeholder="Pune / Mumbai"
+                      onChange={(e) => setForm({ ...form, city: e.target.value })}
+                    />
+                  </label>
                 </div>
-              )}
+
+                <label>
+                  Specialty or clinic type
+                  <select
+                    value={form.specialty}
+                    onChange={(e) => setForm({ ...form, specialty: e.target.value })}
+                  >
+                    <option>Multispecialty Hospital</option>
+                    <option>Orthopaedics</option>
+                    <option>Obstetrics &amp; Gynecology</option>
+                    <option>Dental Clinic</option>
+                    <option>General Surgery / Daycare</option>
+                    <option>Single-Doctor Clinic</option>
+                    <option>Diagnostic &amp; Pathology Lab</option>
+                    <option>Other</option>
+                  </select>
+                </label>
+
+                {submitError && (
+                  <p className="sv-dialog-err" role="alert">
+                    {submitError}
+                  </p>
+                )}
+
+                <button type="submit" className="sv-btn sv-btn-primary sv-btn-block" disabled={sending}>
+                  {sending ? 'Sending request…' : 'Schedule WhatsApp walkthrough'}
+                  <Icon name="arrow" className="sv-ico-arrow" />
+                </button>
+              </form>
+
+              <p className="sv-dialog-privacy">
+                <Icon name="lock" /> Your contact details are used exclusively for arranging your demo.
+              </p>
+            </>
+          ) : (
+            <div className="sv-dialog-success">
+              <div className="sv-dialog-success-ico">
+                <Icon name="check" />
+              </div>
+              <h1 id="svc-dlg-title">Walkthrough requested</h1>
+              <p>Our team will message you shortly on WhatsApp to coordinate your Svaasth Connect setup.</p>
+              <button type="button" className="sv-btn sv-btn-soft" onClick={() => dialogRef.current?.close()}>
+                Done
+              </button>
             </div>
-          </div>
-        )}
-      </AnimatePresence>
+          )}
+        </div>
+      </dialog>
+
+      <button
+        type="button"
+        className={`sv-top-btn${showTop ? ' is-show' : ''}`}
+        aria-label="Back to top"
+        title="Back to top"
+        onClick={() => smoothScrollTo('svc-top')}
+      >
+        <Icon name="arrowUp" />
+      </button>
     </div>
   );
 }

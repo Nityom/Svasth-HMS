@@ -24,10 +24,11 @@ A high-converting, modern, dark-mode landing page designed to market and sell **
 5. **Interactive Time & ROI Calculator**:
    - Sliders for Daily OPD Patients and Monthly IPD Admissions displaying live monthly hours and rupee savings.
 
-6. **Transparent Tiered Pricing (Starting from ₹25,000)**:
-   - **Starter Clinic Edition**: ₹25,000 one-time + ₹2,499/mo
-   - **Multi-Doctor Specialty (Most Popular)**: ₹45,000 one-time + ₹4,499/mo
-   - **Full Enterprise Hospital (OPD + IPD)**: ₹75,000 one-time + ₹7,999/mo
+6. **Transparent Tiered Pricing (Starting from ₹50,000)**:
+   - **Clinic OPD** — One-time setup starts at ₹50,000.
+   - **Multi-doctor** — One-time setup starts at ₹60,000.
+   - **Full hospital (OPD + IPD)** — One-time setup starts at ₹70,000.
+   - Every plan offers AMC at ₹2,000 per month or ₹10,000 per year.
 
 7. **Lead Capture & WhatsApp Integration**:
    - Interactive "Book Live Demo" modal that automatically composes a WhatsApp message to your team (`+91 7796308778`).

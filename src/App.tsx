@@ -205,13 +205,12 @@ const OUTCOME_STATS = [
   { v: 100, suffix: '%', label: 'Isolated cloud database dedicated to your hospital', dec: 0 },
 ];
 
+const AMC_FEES = { monthly: 2000, annual: 10000 } as const;
+
 const PLANS = [
   {
     name: 'Clinic OPD',
-    setup: 25000,
-    monthly: 2499,
-    annualMonthly: 2124,
-    visit: '₹25,000 one-time setup',
+    setup: 50000,
     note: 'For independent clinics & single-doctor practices.',
     feats: ['Custom hospital branding & logo', 'OPD queue & digital token slips', 'Letterhead-ready prescription pad', 'OPD billing & receipts', 'Private isolated cloud database'],
     cta: 'Book walkthrough',
@@ -219,10 +218,7 @@ const PLANS = [
   },
   {
     name: 'Multi-doctor',
-    setup: 45000,
-    monthly: 4499,
-    annualMonthly: 3824,
-    visit: '₹45,000 one-time setup',
+    setup: 60000,
     note: 'For specialty clinics, maternity homes & growing teams.',
     feats: ['Everything in Clinic OPD', 'Multi-doctor roster & tariff rules', 'Reusable clinical template library', 'Email & SMS patient updates', 'Medicine stock & installment ledger'],
     cta: 'Start with Multi-doctor',
@@ -230,11 +226,8 @@ const PLANS = [
   },
   {
     name: 'Full hospital',
-    setup: 75000,
-    monthly: 7999,
-    annualMonthly: 6799,
-    visit: '₹75,000 one-time setup',
-    note: 'For hospitals bringing outpatient & inpatient care into one view.',
+    setup: 70000,
+    note: 'For multi-doctor hospitals managing outpatient & inpatient care.',
     feats: ['Everything in Multi-doctor', 'Full IPD inpatient care suite', 'Live ward & bed occupancy board', 'Nursing sheets & discharge summaries', 'Dedicated enterprise cloud & priority support'],
     cta: 'Talk to our team',
     featured: false,
@@ -432,7 +425,8 @@ export function App() {
   const [patients, setPatients] = useState(40);
   const [ipd, setIpd] = useState(8);
   const [showAllDoctors, setShowAllDoctors] = useState(false);
-  const [annual, setAnnual] = useState(false);
+  const [annual, setAnnual] = useState(true);
+  const amcFee = AMC_FEES[annual ? 'annual' : 'monthly'];
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   // Native Walkthrough Dialog Form state
@@ -1728,7 +1722,7 @@ export function App() {
               <h2 id="sv-pricing-title" className="sv-h2">
                 Find your <span>right-sized plan.</span>
               </h2>
-              <div className="sv-seg sv-seg-lg" role="radiogroup" aria-label="Hosting billing period">
+              <div className="sv-seg sv-seg-lg" role="radiogroup" aria-label="AMC billing period">
                 <button
                   type="button"
                   role="radio"
@@ -1736,7 +1730,7 @@ export function App() {
                   className={!annual ? 'is-on' : ''}
                   onClick={() => setAnnual(false)}
                 >
-                  Monthly hosting
+                  Monthly AMC
                 </button>
                 <button
                   type="button"
@@ -1745,7 +1739,7 @@ export function App() {
                   className={annual ? 'is-on' : ''}
                   onClick={() => setAnnual(true)}
                 >
-                  Annual <em>save 15%</em>
+                  Annual AMC
                 </button>
                 <span
                   className="sv-seg-thumb"
@@ -1757,7 +1751,6 @@ export function App() {
 
             <ul className="sv-plans" aria-live="polite">
               {PLANS.map((plan, idx) => {
-                const monthlyFee = annual ? plan.annualMonthly : plan.monthly;
                 return (
                   <li
                     key={plan.name}
@@ -1768,12 +1761,13 @@ export function App() {
                     {plan.featured && <span className="sv-plan-flag">Most popular</span>}
                     <h3 className="sv-plan-name">{plan.name}</h3>
                     <p className="sv-plan-price">
-                      <span className="sv-roll" key={`${plan.name}-${annual}`}>
-                        ₹{monthlyFee.toLocaleString('en-IN')}
-                      </span>
-                      <span className="sv-plan-per">/ mo {annual ? '· billed yr' : 'hosting'}</span>
+                      <span className="sv-plan-per">From</span>
+                      <span className="sv-roll">₹{plan.setup.toLocaleString('en-IN')}</span>
+                      <span className="sv-plan-per">one-time setup</span>
                     </p>
-                    <p className="sv-plan-visit">{plan.visit}</p>
+                    <p className="sv-plan-visit">
+                      ₹{amcFee.toLocaleString('en-IN')} / {annual ? 'year' : 'month'} AMC
+                    </p>
                     <p className="sv-plan-note">{plan.note}</p>
                     <ul className="sv-plan-feats">
                       {plan.feats.map((feat) => (
